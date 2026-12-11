@@ -1,6 +1,6 @@
 #~~~{"id":"70515","variant":"standard","title":"Async Service Layer"} 
 # app/domain/fractal_logic.py
-from typing import List, Dict, Optional
+from typing import List, Tuple, Dict, Optional
 import random
 from datetime import datetime, timezone
 from datetime import datetime, timedelta
@@ -33,6 +33,48 @@ def divide_into_groups(user_ids: List[int], group_size: int) -> List[List[int]]:
         idx += size
 
     return groups
+
+
+MIN_CIRCLE_DEFAULT = 6
+
+
+def plan_promotion(medals_per_circle: List[List[int]], group_size: int,
+                   min_circle: int = MIN_CIRCLE_DEFAULT) -> Tuple[List[List[int]], int]:
+    """Who goes up to the next level, and in which Circles.
+
+    medals_per_circle: for each Circle of the round, its medal holders in order
+    (gold, silver, bronze); Circles without any are ignored.
+
+    Normally each Circle sends its gold and the golds form the next level's
+    Circles. When the golds alone would be fewer than `min_circle` (capped at
+    the Circle size), the next level is the final Circle: silvers, then bronzes
+    (Circles in random order) are added until it reaches that size - so the
+    last Circle is a real Circle, not two or three people deciding for everyone.
+
+    Returns (next level's Circles as lists of user ids, highest medal rank sent:
+    1 = gold only, 2 = up to silver, 3 = up to bronze).
+    """
+    circles = [m for m in medals_per_circle if m]
+    if not circles:
+        return [], 0
+    threshold = max(2, min(min_circle, group_size))
+    going = [m[0] for m in circles]
+
+    if len(going) >= threshold:
+        return divide_into_groups(list(going), group_size), 1
+
+    rank_sent = 1
+    for rank in (1, 2):  # silver, then bronze
+        if len(going) >= threshold:
+            break
+        order = [m for m in circles if len(m) > rank and m[rank] not in going]
+        random.shuffle(order)
+        for m in order:
+            if len(going) >= threshold:
+                break
+            going.append(m[rank])
+            rank_sent = rank + 1
+    return [going], rank_sent
 
 
 def get_round_index(fractal, now=None):

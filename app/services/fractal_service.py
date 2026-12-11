@@ -528,8 +528,9 @@ async def close_last_round(db: AsyncSession, fractal_id: int):
 
 async def promote_to_next_round(db: AsyncSession, prev_round_id: int, fractal_id: int):
     """
-    Start next round: Reps form Rep Circles (1 rep → 1 Circle).
-    Each Rep carries top proposals from source_group to their Rep Circle.
+    Start the next round. Each Circle's gold goes up (topped up with silvers
+    and bronzes when the next level would be too small a final Circle - see
+    domain.plan_promotion) and carries the Circle's top proposals with them.
     """
     print(f"\n{'🔄 PROMOTE TO NEXT ROUND' :=^60}")
     print(f"   📊 Input: prev_round_id={prev_round_id}, fractal_id={fractal_id}")
@@ -543,61 +544,58 @@ async def promote_to_next_round(db: AsyncSession, prev_round_id: int, fractal_id
         print(f"{'='*60}\n")
         return None
 
-    # Step 2: Gather top reps + map rep → source_group
-    rep_to_source_group = {}
+    # Step 2: Each Circle's medal holders (gold, silver, bronze)
+    medals_by_group = {}
     for i, g in enumerate(prev_groups, 1):
-        print(f"      Group {i}: id={g.id}")
         reps = await get_representatives_for_group_repo(db, g.id, prev_round_id)
-        rep_id = reps.get(1)
-        print(f"         Top rep: {rep_id}")
-        if rep_id:
-            rep_to_source_group[rep_id] = g
+        medals = [reps[place] for place in (1, 2, 3) if reps.get(place)]
+        print(f"      Group {i}: id={g.id} medal holders: {medals}")
+        if medals:
+            medals_by_group[g.id] = medals
 
-    unique_reps = list(rep_to_source_group.keys())
-    print(f"   ✓ {len(unique_reps)} reps mapped to source groups")
+    # Step 3: Who goes up, in which Circles (golds; topped up with silvers and
+    # bronzes when the golds alone would make too small a final Circle)
+    fractal = await get_fractal(db, fractal_id)
+    group_size = fractal_group_size(fractal)
+    min_circle = _fractal_int_setting(fractal, "min_circle_size", domain.MIN_CIRCLE_DEFAULT, minimum=2)
+    groups_flat, rank_sent = domain.plan_promotion(list(medals_by_group.values()), group_size, min_circle)
+    if not groups_flat:
+        print(f"   ⏭️  No representatives chosen → NO NEXT ROUND")
+        print(f"{'='*60}\n")
+        return None
+    print(f"   ✓ {sum(len(g) for g in groups_flat)} going up (medals up to rank {rank_sent}), "
+          f"Circle size {group_size}, min final Circle {min_circle}")
 
-    # Step 3: Create new Rep Circle round
+    # Step 4: Create the new round and its Circles
     prev_round_obj = await get_round_repo(db, prev_round_id)
     next_level = prev_round_obj.level + 1
     new_round = await create_round_repo(db, fractal_id, next_level)
-    print(f"   🆕 [STEP 3] New Rep Circle round #{new_round.id} (level {next_level})")
+    print(f"   🆕 New Rep Circle round #{new_round.id} (level {next_level})")
 
-    # Step 4: Divide reps into Rep Circles + map rep → their SINGLE Rep Circle
-    fractal = await get_fractal(db, fractal_id)
-    group_size = fractal_group_size(fractal)
-    print(f"   👥 [STEP 4] Rep Circle size: {group_size}")
-
-    groups_flat = domain.divide_into_groups(unique_reps, group_size)
-    rep_to_new_group = {}  # rep_id → single group_id
-    
-    new_groups = []
+    rep_to_new_group = {}
     for i, grp_users in enumerate(groups_flat, 1):
         grp = await create_group_repo(db, fractal_id, new_round.id, next_level)
         for uid in grp_users:
             await add_group_member_repo(db, grp.id, uid)
-            rep_to_new_group[uid] = grp  # 1:1 mapping
+            rep_to_new_group[uid] = grp
         print(f"         Rep Circle {i}: id={grp.id}, reps={grp_users}")
-        new_groups.append(grp)
 
-    # Step 5: Each rep carries to THEIR Rep Circle
+    # Step 5: Each Circle's top proposals go up once, with its gold
+    # (or its highest medal holder that went up)
     top_count = fractal_promoted_count(fractal)
-    print(f"\n   📈 [STEP 5] Reps carrying top {top_count} from source → their Rep Circle...")
-    
+    print(f"\n   📈 Carrying top {top_count} proposals of each Circle...")
     promoted_count = 0
-    for rep_id, source_g in rep_to_source_group.items():
-        target_grp = rep_to_new_group.get(rep_id)
-        if not target_grp:
-            print(f"     ⚠️ Rep {rep_id} missing Rep Circle")
+    for source_group_id, medals in medals_by_group.items():
+        carrier = next((uid for uid in medals if uid in rep_to_new_group), None)
+        if carrier is None:
             continue
-            
-        top_props = await get_top_proposals_repo(db, source_g.id, top_count)
-        print(f"     Rep {rep_id}: {len(top_props)} from {source_g.id} → Rep Circle {target_grp.id}")
-        
-        for p in top_props:  # No j/enumerate needed (single target)
+        target_grp = rep_to_new_group[carrier]
+        top_props = await get_top_proposals_repo(db, source_group_id, top_count)
+        print(f"     Circle {source_group_id}: {len(top_props)} proposals → Rep Circle {target_grp.id} (with {carrier})")
+        for p in top_props:
             p.round_id = new_round.id
             p.group_id = target_grp.id
             promoted_count += 1
-        
         await db.flush()
 
     await db.commit()
