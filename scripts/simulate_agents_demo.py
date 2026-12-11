@@ -86,6 +86,13 @@ def make_personas(n: int, rng: random.Random) -> list:
     return people
 
 
+def fixed_contributions(p: dict) -> list:
+    """A persona's given contributions: "contributions" (list) or "contribution" (one)."""
+    if p.get("contributions"):
+        return p["contributions"]
+    return [p["contribution"]] if p.get("contribution") else []
+
+
 def describe(p: dict) -> str:
     if p.get("description"):
         return f"{p['name']}: {p['description']}"
@@ -144,13 +151,14 @@ def claude(prompt: str, schema: dict, validate, label: str, tries: int = 3):
     feedback = ""
     for attempt in range(1, tries + 1):
         t0 = time.time()
-        proc = subprocess.run(
-            ["claude", "-p", "--model", MODEL, "--tools", "", "--strict-mcp-config", "--setting-sources", "",
-             "--no-session-persistence", "--system-prompt", SYSTEM,
-             "--output-format", "json", "--json-schema", json.dumps(schema)],
-            input=prompt + feedback, capture_output=True, text=True, cwd=AGENT_DIR, timeout=900,
-        )
         try:
+            # inside the try: a failed start (e.g. the CLI being updated) is retried too
+            proc = subprocess.run(
+                ["claude", "-p", "--model", MODEL, "--tools", "", "--strict-mcp-config", "--setting-sources", "",
+                 "--no-session-persistence", "--system-prompt", SYSTEM,
+                 "--output-format", "json", "--json-schema", json.dumps(schema)],
+                input=prompt + feedback, capture_output=True, text=True, cwd=AGENT_DIR, timeout=900,
+            )
             res = json.loads(proc.stdout)
             data = res.get("structured_output")
             if res.get("is_error") or data is None:
@@ -165,6 +173,8 @@ def claude(prompt: str, schema: dict, validate, label: str, tries: int = 3):
             feedback = (f"\n\nIMPORTANT: a previous answer to this was rejected because: {str(e)[:500]}. "
                         "Correct exactly that this time.")
             print(f"    ↻ {label} attempt {attempt} failed: {str(e)[:200]}", flush=True)
+            if isinstance(e, (OSError, subprocess.TimeoutExpired)):
+                time.sleep(10)
     raise RuntimeError(f"{label}: gave up after {tries} tries: {last_err}")
 
 
@@ -316,14 +326,14 @@ def run_circle(fractal_id: int, round_id: int, group: dict, persona_of: dict, fi
     if not final:
         # People with a fixed contribution (e.g. the convener) post it as is; the
         # others write theirs without seeing it.
-        writers = [p for p in people if not p["persona"].get("contribution")]
+        writers = [p for p in people if not fixed_contributions(p["persona"])]
         new = []
         if writers:
             contrib = step_contribute(writers, label)
             new = [(writers[c["person"] - 1]["user_id"], c["title"], c["body"])
                    for c in sorted(contrib["contributions"], key=lambda c: c["person"])]
-        new += [(p["user_id"], p["persona"]["contribution"]["title"], p["persona"]["contribution"]["body"])
-                for p in people if p["persona"].get("contribution")]
+        new += [(p["user_id"], c["title"], c["body"])
+                for p in people for c in fixed_contributions(p["persona"])]
         for uid, title, body in new:
             r = api("POST", "/create_proposal", {
                 "fractal_id": fractal_id, "group_id": gid, "round_id": round_id,
@@ -382,8 +392,8 @@ def main():
     ap.add_argument("--size", type=int, default=6)
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--name", default="Freedom Network (AI demo)")
-    ap.add_argument("--convener", help="JSON file: a fixed participant {name, description, contribution: "
-                                       "{title, body}} who posts that contribution and otherwise takes part")
+    ap.add_argument("--convener", help="JSON file: a fixed participant {name, description, contributions: "
+                                       "[{title, body}, ...]} who posts those and otherwise takes part")
     args = ap.parse_args()
 
     seed = args.seed if args.seed is not None else random.randrange(10**6)
