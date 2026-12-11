@@ -130,6 +130,7 @@ async def _get_proposal_subtree_for_group(
                 {
                     "voter_user_id": vote.voter_user_id,
                     "voter_username": voter.username,
+                    "round_id": vote.round_id,
                     "score": vote.score,
                     "created_at": vote.created_at.isoformat()
                     if getattr(vote, "created_at", None)
@@ -155,6 +156,7 @@ async def _get_proposal_subtree_for_group(
                 "title": p.title,
                 "body": p.body,
                 "created_at": p.created_at.isoformat() if p.created_at else None,
+                "score_per_level": p.score_per_level or [],
                 "votes": votes_by_proposal.get(p.id, []),
                 "comments": comments_tree,
             }

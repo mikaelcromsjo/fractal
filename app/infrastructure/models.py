@@ -1,5 +1,5 @@
 # app/infrastructure/models.py
-from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, ForeignKey, JSON, UniqueConstraint, func, CheckConstraint, Float
+from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, ForeignKey, JSON, UniqueConstraint, Index, func, CheckConstraint, Float
 from sqlalchemy.orm import relationship, backref
 from datetime import datetime, timezone
 from infrastructure.db.session import Base
@@ -215,10 +215,15 @@ class ProposalVote(Base):
 #    level = Column(Integer, nullable=False)
     proposal_id = Column(Integer, ForeignKey("proposals.id"), index=True)
     voter_user_id = Column(Integer, ForeignKey("users.id"), index=True)
+    # The round the vote was cast in: a proposal carried to the next round is
+    # scored again from scratch there. NULL for votes from before this column.
+    round_id = Column(Integer, ForeignKey("rounds.id"), index=True, nullable=True)
     score = Column(Integer, nullable=False)
     created_at = Column(DateTime(timezone=True), default=func.now())
 
-    __table_args__ = (UniqueConstraint("proposal_id", "voter_user_id", name="uq_proposal_voter"),)
+    __table_args__ = (
+        Index("uq_proposal_voter_round", "proposal_id", "voter_user_id", "round_id", unique=True),
+    )
 """
     _proposal = relationship("Proposal", back_populates="_votes")
     _voter = relationship("User", back_populates="_proposal_votes")

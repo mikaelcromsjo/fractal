@@ -24,6 +24,7 @@ from aiogram.types import BotCommand, MenuButtonCommands, BotCommandScopeAllPriv
 from services.fractal_service import poll_worker
 from infrastructure.db.session import AsyncSessionLocal
 
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 from infrastructure.db.session import Base  # adjust import to your Base
 
@@ -48,11 +49,24 @@ async def recreate_test_db():
     print(f"Database '{TEST_DB_NAME}' recreated successfully.")
 
 
+MIGRATIONS = [
+    # 2026-12-11: proposal votes belong to the round they were cast in
+    "ALTER TABLE proposal_votes ADD COLUMN IF NOT EXISTS round_id INTEGER REFERENCES rounds(id)",
+    "CREATE INDEX IF NOT EXISTS ix_proposal_votes_round_id ON proposal_votes (round_id)",
+    "ALTER TABLE proposal_votes DROP CONSTRAINT IF EXISTS uq_proposal_voter",
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_proposal_voter_round ON proposal_votes (proposal_id, voter_user_id, round_id)",
+]
+
+
 async def create_tables():
     engine = create_async_engine(DATABASE_URL, echo=True)
     async with engine.begin() as conn:
         print("Creating all tables...")
         await conn.run_sync(Base.metadata.create_all)
+        # No migration tool here: bring existing databases up to the models.
+        # Every statement is safe to run on each start.
+        for ddl in MIGRATIONS:
+            await conn.execute(text(ddl))
     await engine.dispose()
     print("Tables created successfully.")
 

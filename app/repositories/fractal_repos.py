@@ -208,18 +208,24 @@ async def close_last_round_repo(db: AsyncSession, fractal_id: int):
     await db.commit()
     closed_round = result.scalar_one()  # get the single updated Round object
 
-    tree = await build_fractal_tree(db, fractal_id=closed_round.fractal_id, round_id=closed_round.id)
+    await save_round_tree_repo(db, closed_round)
+    return closed_round
+
+
+async def save_round_tree_repo(db: AsyncSession, round_obj) -> None:
+    """Snapshot a round's tree (Circles, proposals, votes, comments) for the
+    tree view. Must run before promotion moves proposals into the next round."""
+    RoundTree = models.RoundTree
+    tree = await build_fractal_tree(db, fractal_id=round_obj.fractal_id, round_id=round_obj.id)
 
     # Upsert into RoundTree
-    existing = await db.get(RoundTree, closed_round.id)
+    existing = await db.get(RoundTree, round_obj.id)
     if existing:
         existing.tree = tree
         db.add(existing)  # Ensure it's queued for update
     else:
-        db.add(RoundTree(round_id=closed_round.id, fractal_id=closed_round.fractal_id, tree=tree))
-    await db.commit()  # Commit after flush to persist tree changes
-
-    return closed_round
+        db.add(RoundTree(round_id=round_obj.id, fractal_id=round_obj.fractal_id, tree=tree))
+    await db.commit()
 
 
 async def close_round_repo(db: AsyncSession, round_id: int):
@@ -361,7 +367,7 @@ async def get_top_proposals_repo(db: AsyncSession, group_id: int, top_count: int
     stmt = (
         select(Proposal)
         .where(Proposal.group_id == group_id)
-        .order_by(desc(Proposal.total_score))
+        .order_by(desc(Proposal.total_score).nullslast(), func.random())  # ties: coin flip
         .limit(top_count)
     )
 
@@ -498,9 +504,17 @@ async def get_comments_tree_repo(
 # Proposal Vote
 # ----------------------------
 async def vote_proposal_repo(db: AsyncSession, proposal_id: int, voter_user_id: int, score: int):
-    # do I need level?
+    # A vote belongs to the round the proposal is in now; a proposal carried
+    # to the next round gets a fresh set of votes there.
+    round_id = (await db.execute(
+        select(Proposal.round_id).where(Proposal.id == proposal_id)
+    )).scalar()
     result = await db.execute(
-        select(ProposalVote).where(ProposalVote.proposal_id == proposal_id, ProposalVote.voter_user_id == voter_user_id)
+        select(ProposalVote).where(
+            ProposalVote.proposal_id == proposal_id,
+            ProposalVote.voter_user_id == voter_user_id,
+            ProposalVote.round_id == round_id,
+        )
     )
     pv = result.scalars().first()
     if pv:
@@ -508,7 +522,8 @@ async def vote_proposal_repo(db: AsyncSession, proposal_id: int, voter_user_id: 
         pv.created_at = datetime.now(timezone.utc)
         db.add(pv)
     else:
-        pv = ProposalVote(proposal_id=proposal_id, voter_user_id=voter_user_id, score=score, created_at=datetime.now(timezone.utc))
+        pv = ProposalVote(proposal_id=proposal_id, voter_user_id=voter_user_id, round_id=round_id,
+                          score=score, created_at=datetime.now(timezone.utc))
         db.add(pv)
     await db.commit()
 
@@ -538,8 +553,12 @@ async def vote_comment_repo(db: AsyncSession, comment_id: int, voter_user_id: in
 # ----------------------------
 async def get_pending_proposals_repo(db: AsyncSession, user_id: int) -> List[Proposal]:
     # proposals where user has not voted yet
-    subq = select(ProposalVote.proposal_id).where(ProposalVote.voter_user_id == user_id)
-    result = await db.execute(select(Proposal).where(~Proposal.id.in_(subq)))
+    voted = select(ProposalVote.id).where(
+        ProposalVote.proposal_id == Proposal.id,
+        ProposalVote.voter_user_id == user_id,
+        ProposalVote.round_id == Proposal.round_id,
+    ).exists()
+    result = await db.execute(select(Proposal).where(~voted))
     return result.scalars().all()
 
 async def get_pending_comments_repo(db: AsyncSession, user_id: int) -> List[Comment]:
@@ -612,12 +631,9 @@ async def save_proposal_score_repo(
         score_list.append(None)
     score_list[level] = score
 
-    # --- Compute weighted total_score ---
-    # Weight decay: 1.0, 0.8, 0.6, 0.4, ... until non-positive
-    weights = [1 - 0.2 * i for i in range(len(score_list))]
-    total_score = sum(
-        (s or 0) * w for s, w in zip(reversed(score_list), weights) if w > 0
-    )
+    # --- total_score: this round's score only. Each Circle judges a proposal
+    # afresh; earlier rounds stay in score_per_level for the record.
+    total_score = score
 
     # --- Persist both per-level scores and total ---
     await db.execute(
@@ -679,11 +695,12 @@ async def save_comment_score_repo(
 #----------------------------
 # Proposal votes
 # ----------------------------
-async def get_votes_for_proposal_repo(db: AsyncSession, proposal_id: int) -> List[ProposalVote]:
-    """Return all ProposalVote objects for a given proposal."""
-    result = await db.execute(
-        select(ProposalVote).where(ProposalVote.proposal_id == proposal_id)
-    )
+async def get_votes_for_proposal_repo(db: AsyncSession, proposal_id: int, round_id: Optional[int] = None) -> List[ProposalVote]:
+    """Return a proposal's ProposalVotes; only those cast in round_id if given."""
+    stmt = select(ProposalVote).where(ProposalVote.proposal_id == proposal_id)
+    if round_id is not None:
+        stmt = stmt.where(ProposalVote.round_id == round_id)
+    result = await db.execute(stmt)
     return result.scalars().all()
 
 
@@ -993,6 +1010,7 @@ async def get_next_proposal_to_vote_repo(
             and_(
                 ProposalVote.proposal_id == Proposal.id,
                 ProposalVote.voter_user_id == current_user_id,
+                ProposalVote.round_id == Proposal.round_id,
             )
         )
         .exists()
@@ -1257,6 +1275,7 @@ async def _enrich_proposal_with_comments_repo(
             select(ProposalVote)
             .where(ProposalVote.proposal_id == proposal.id)
             .where(ProposalVote.voter_user_id == current_user_id)
+            .where(ProposalVote.round_id == proposal.round_id)
         )
         vote_record = vote_result.scalars().first()
         proposal_vote = vote_record.score if vote_record else 0
@@ -1410,7 +1429,7 @@ async def get_votes_for_group_proposals_repo(db: AsyncSession, group_id: int):
     result = await db.execute(
         select(ProposalVote)
         .join(Proposal, ProposalVote.proposal_id == Proposal.id)
-        .where(Proposal.group_id == group_id)
+        .where(Proposal.group_id == group_id, ProposalVote.round_id == Proposal.round_id)
     )
     return result.scalars().all()
 

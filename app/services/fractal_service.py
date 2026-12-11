@@ -62,6 +62,7 @@ from repositories.fractal_repos import (
     get_waiting_fractals_repo,
     get_open_fractals_repo,
     get_or_build_round_tree_repo,
+    save_round_tree_repo,
     get_all_rounds_for_fractal_repo,
     get_fractals_repo,
     get_open_rounds_repo,
@@ -69,6 +70,7 @@ from repositories.fractal_repos import (
 
 )
 from domain import fractal_logic as domain
+from services.fractal_service_tree import build_fractal_tree
 
 from typing import Iterable, Protocol
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -387,8 +389,6 @@ MIN_VOTES_FOR_BAYES: int = 5
 
 async def calculate_proposal_scores_with_ties(db, group_id: int, round_obj):
     all_votes = await get_votes_for_group_proposals_repo(db, group_id)
-    if not all_votes:
-        return
 
     # Group by voter (one dict per member)
     votes_by_member = defaultdict(list)
@@ -427,9 +427,10 @@ async def calculate_proposal_scores_with_ties(db, group_id: int, round_obj):
         for pid, pts in assigned_points.items():
             proposal_totals[pid] += pts
 
-    # Save total scores per proposal
-    for proposal_id, total_score in proposal_totals.items():
-        await save_proposal_score_repo(db, proposal_id, round_obj.level, total_score)
+    # Save this round's score for every proposal in the Circle — 0 if nobody
+    # voted for it — so no score from an earlier round is left standing.
+    for p in await get_proposals_for_group_repo(db, group_id):
+        await save_proposal_score_repo(db, p.id, round_obj.level, proposal_totals.get(p.id, 0.0))
 
 
 # ===================== COMMENT SCORING =========================
@@ -497,6 +498,9 @@ async def close_last_round(db: AsyncSession, fractal_id: int):
     for group in groups:
         await calculate_proposal_scores_with_ties(db, group.id, round_obj)
         await calculate_comment_scores(db, group.id, round_obj)
+
+    # Re-snapshot the round now that it has scores (before promotion moves proposals)
+    await save_round_tree_repo(db, round_obj)
 
     # Step 3: Promote to next round
     new_round = await promote_to_next_round(db, round_obj.id, round_obj.fractal_id)
@@ -793,7 +797,7 @@ async def get_proposals_comments_tree(db: AsyncSession, group_id: int):
 
     for p in proposals:
         # Proposal votes
-        proposal_votes = await get_votes_for_proposal_repo(db, p.id)
+        proposal_votes = await get_votes_for_proposal_repo(db, p.id, p.round_id)
         total_score = sum(v.score for v in proposal_votes)
         proposal_data = {
             "proposal": p,
@@ -914,11 +918,22 @@ def _flatten_comment_nodes(nodes: List[Dict]) -> List[Dict]:
     return flat
 
 
-def _tree_proposal_to_card(p: Dict) -> Dict:
+def _tree_proposal_to_card(p: Dict, round_id: int, level: int) -> Dict:
     """Adapts a build_fractal_tree() proposal node into the flat dict shape
-    proposal_card.html expects (same shape _enrich_proposal_with_comments_repo produces)."""
+    proposal_card.html expects (same shape _enrich_proposal_with_comments_repo produces).
+
+    Score shown: the round's own score (the ranking points that decided it) once
+    the round is scored; before that, the sum of this round's 1-10 votes.
+    Snapshots from before votes had a round just sum every vote, as they did."""
     votes = p.get("votes") or []
-    vote_sum = sum(v.get("score", 0) for v in votes)
+    if any(v.get("round_id") is not None for v in votes):
+        votes = [v for v in votes if v.get("round_id") == round_id]
+    score = sum(v.get("score", 0) for v in votes)
+
+    per_level = p.get("score_per_level") or []
+    if level < len(per_level) and per_level[level] is not None:
+        score = per_level[level]
+
     creator_user_id = p.get("creator_user_id") or 0
     return {
         "id": p["proposal_id"],
@@ -930,22 +945,28 @@ def _tree_proposal_to_card(p: Dict) -> Dict:
         "message": p.get("body") or "",
         "tags": [],
         "vote": -1,
-        "total_score": vote_sum,
+        "total_score": round(score),
         "comments": _flatten_comment_nodes(p.get("comments") or []),
     }
 
 
 async def get_full_fractal_tree(db: AsyncSession, fractal_id: int) -> Dict:
     """Whole-fractal tree: every round, every Circle's contributions, and each
-    Circle's winners (top proposal(s) + gold/silver/bronze representative)."""
+    Circle's winners (top proposal(s) + gold/silver/bronze representative).
+
+    Winners are the proposals that actually moved on to the next round; in the
+    last round, the top proposals by score."""
     fractal = await get_fractal(db, fractal_id)
     rounds = await get_all_rounds_for_fractal_repo(db, fractal_id)
-    # Fractals so far were promoted with the global default whatever their meta said.
-    top_count = settings.PROPOSALS_PER_USER_DEFAULT
+    top_count = fractal_promoted_count(fractal) if fractal else settings.PROPOSALS_PER_USER_DEFAULT
 
     rounds_out = []
     for round_obj in rounds:
-        round_tree = await get_or_build_round_tree_repo(db, fractal_id=fractal_id, round_id=round_obj.id)
+        if round_obj.status == "closed":
+            round_tree = await get_or_build_round_tree_repo(db, fractal_id=fractal_id, round_id=round_obj.id)
+        else:
+            # Still running: build it live, don't cache a half-finished round
+            round_tree = await build_fractal_tree(db, fractal_id=fractal_id, round_id=round_obj.id)
         raw_rounds = round_tree.get("rounds") or []
         groups_raw = raw_rounds[0].get("groups", []) if raw_rounds else []
 
@@ -954,7 +975,7 @@ async def get_full_fractal_tree(db: AsyncSession, fractal_id: int) -> Dict:
             members = g.get("members") or []
             member_names = {m["user_id"]: m.get("username") or f"User {m['user_id']}" for m in members}
 
-            cards = [_tree_proposal_to_card(p) for p in (g.get("proposals") or [])]
+            cards = [_tree_proposal_to_card(p, round_obj.id, round_obj.level) for p in (g.get("proposals") or [])]
             cards.sort(key=lambda c: -(c.get("total_score") or 0))
 
             reps = await get_representatives_for_group_repo(db, g["group_id"], round_obj.id)
@@ -979,6 +1000,13 @@ async def get_full_fractal_tree(db: AsyncSession, fractal_id: int) -> Dict:
             "status": round_obj.status,
             "groups": groups_out,
         })
+
+    # Where a next round exists, the winners are what was actually carried into it.
+    rounds_out.sort(key=lambda r: r["level"])
+    for current, nxt in zip(rounds_out, rounds_out[1:]):
+        carried = {c["id"] for g in nxt["groups"] for c in g["cards"]}
+        for g in current["groups"]:
+            g["winners"] = [c for c in g["cards"] if c["id"] in carried]
 
     return {
         "fractal_id": fractal_id,
