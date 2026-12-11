@@ -120,13 +120,14 @@ AGENT_DIR = tempfile.mkdtemp(prefix="fractal-agents-")  # empty cwd: no project 
 
 def claude(prompt: str, schema: dict, validate, label: str, tries: int = 3):
     last_err = None
+    feedback = ""
     for attempt in range(1, tries + 1):
         t0 = time.time()
         proc = subprocess.run(
             ["claude", "-p", "--model", MODEL, "--tools", "", "--strict-mcp-config", "--setting-sources", "",
              "--no-session-persistence", "--system-prompt", SYSTEM,
              "--output-format", "json", "--json-schema", json.dumps(schema)],
-            input=prompt, capture_output=True, text=True, cwd=AGENT_DIR, timeout=900,
+            input=prompt + feedback, capture_output=True, text=True, cwd=AGENT_DIR, timeout=900,
         )
         try:
             res = json.loads(proc.stdout)
@@ -140,6 +141,8 @@ def claude(prompt: str, schema: dict, validate, label: str, tries: int = 3):
             return data
         except Exception as e:  # noqa: BLE001
             last_err = e
+            feedback = (f"\n\nIMPORTANT: a previous answer to this was rejected because: {str(e)[:500]}. "
+                        "Correct exactly that this time.")
             print(f"    ↻ {label} attempt {attempt} failed: {str(e)[:200]}", flush=True)
     raise RuntimeError(f"{label}: gave up after {tries} tries: {last_err}")
 
