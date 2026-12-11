@@ -404,7 +404,9 @@ templates = TemplateLookup(
     directories=["templates"],
     input_encoding="utf-8",
     output_encoding="utf-8",
-    default_filters=["decode.utf8"]
+    # "h": HTML-escape every ${...} — proposals, comments and names are user text.
+    # Use ${x | n} only for values that are known-safe HTML.
+    default_filters=["decode.utf8", "h"]
 )
 
 @router.get("/dashboard", response_class=HTMLResponse)

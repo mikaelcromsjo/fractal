@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from states import connected_clients
 from datetime import datetime, timedelta
 import asyncio
+from html import escape as html_escape
 
 
 from repositories.fractal_repos import (
@@ -205,7 +206,7 @@ async def start_fractal(db: AsyncSession, fractal_id: int):
         f"⭐ Please note that you HAVE to vote on EVERY proposal and comment to continue!"
 
     await send_button_to_fractal_members(db, text, "Fractal App", fractal_id)
-    text = f"🚀 Fractal '{fractal.name}' has started!<p>👥 The fractal has {total_members} members in {len(groups)} groups<p>💬 You can chat with your group members in the Fractal Circle Bot private chat. Try writing 'Hi!'<p>📝 You can write and vote on proposals here in the Fractal Fractal App!<p>⭐ Please note that you HAVE to vote on EVERY proposal and comment to continue!"
+    text = f"🚀 Fractal '{html_escape(fractal.name or '')}' has started!<p>👥 The fractal has {total_members} members in {len(groups)} groups<p>💬 You can chat with your group members in the Fractal Circle Bot private chat. Try writing 'Hi!'<p>📝 You can write and vote on proposals here in the Fractal Fractal App!<p>⭐ Please note that you HAVE to vote on EVERY proposal and comment to continue!"
     await send_message_to_fractal_web_app_members(db, fractal_id, text, "start")
     await open_fractal_repo(db, fractal_id)
     return round_0
@@ -1284,7 +1285,7 @@ async def rep_vote_card(db: AsyncSession, user_id: int, group_id: int, fractal_i
                 html.append(f"""
                     <div class="rep-member">
                         <img src="{avatar}" alt="" class="proposal-comment-avatar">
-                        <span class="name">{name}</span>
+                        <span class="name">{html_escape(name)}</span>
                     </div>
                 """)
             return "\n".join(html)        
@@ -1302,7 +1303,7 @@ async def rep_vote_card(db: AsyncSession, user_id: int, group_id: int, fractal_i
             html.append(f"""
                 <div class="rep-member">
                     <img src="{avatar}" alt="" class="proposal-comment-avatar">
-                    <span class="name">{user.username}</span>
+                    <span class="name">{html_escape(user.username or '')}</span>
                     <span class="medal">{medal}</span>
                 </div>
             """)
@@ -1343,7 +1344,7 @@ async def rep_vote_card(db: AsyncSession, user_id: int, group_id: int, fractal_i
             html.append(f"""
                 <div class="rep-member" data-user-id="{m.user_id}">
                     <img src="{avatar}" alt="" class="proposal-comment-avatar">
-                    <span class="name">{user.username}</span>
+                    <span class="name">{html_escape(user.username or '')}</span>
                     <span class="medal {dimmed}">{medal}</span>
                 </div>
             """)

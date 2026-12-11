@@ -1,5 +1,10 @@
 <%!
     import json
+
+    def js(value):
+        """A value as a JavaScript literal that is safe inside <script>."""
+        return (json.dumps(value).replace("<", "\\u003c").replace(">", "\\u003e")
+                .replace("&", "\\u0026"))
     # Ensure default_name always exists
     default_name = default_name if 'default_name' in locals() else 'Guest'
 %>
@@ -757,10 +762,17 @@ p{
 
 
     const defaultName = "${default_name}";
-    let openFractalId = "${fractal_id}";
+    let openFractalId = ${fractal_id | n, js};
     const isWebMode = ${'true' if context.get('web_mode', False) else 'false'};
 
 <%text>
+
+    // Text from users (names, proposals, comments) must never be parsed as HTML.
+    function escapeHtml(value) {
+        return String(value == null ? "" : value)
+            .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
 
     const tg = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
     if (tg && !isWebMode) {
@@ -930,7 +942,7 @@ fetch(authUrl, {
 
         if (userStatus != "active" || roundStatus == "closed"){
             if (fractalName) {
-                addCardDiv('<p>'+fractalName+'<p>'+fractalDescription+'<p>Round Time: ' + fractalRoundTime +' minutes<p>Start Date: UTC '+fractalStartDate+'<p>You are not in any active group at the moment. ');
+                addCardDiv('<p>'+escapeHtml(fractalName)+'<p>'+escapeHtml(fractalDescription)+'<p>Round Time: ' + escapeHtml(fractalRoundTime) +' minutes<p>Start Date: UTC '+escapeHtml(fractalStartDate)+'<p>You are not in any active group at the moment. ');
             } else if (!isWebMode) {
                 addCardDiv('You are not in any active group at the moment.');
             }
@@ -1165,7 +1177,7 @@ function getAllCards() {
             }
             else{
                 if (roundStatus != "closed")
-                    addCardDiv("Welcome to the Fractal Meeting<p>"+fractalName+"<p>"+fractalDescription+"<p>Round Time: " + fractalRoundTime +" minutes<p>")
+                    addCardDiv("Welcome to the Fractal Meeting<p>"+escapeHtml(fractalName)+"<p>"+escapeHtml(fractalDescription)+"<p>Round Time: " + escapeHtml(fractalRoundTime) +" minutes<p>")
             }
         })
         .catch(err => {
@@ -1323,7 +1335,7 @@ function submitProposalComment(proposalId) {
                             </span>
                         </div>
                         <div class="proposal-comment-text">
-                            ${comment.text}
+                            ${escapeHtml(comment.text)}
                         </div>
                     </div>
                 </div>
