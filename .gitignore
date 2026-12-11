@@ -20,3 +20,5 @@ Thumbs.db
 
 # Ignore local configuration data files (keep tracked versions as demo)
 backend/data/*.json
+# Generated fractal documents (scripts/simulate_synthesis.py)
+data/synthesis/

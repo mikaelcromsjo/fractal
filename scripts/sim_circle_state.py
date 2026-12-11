@@ -1,4 +1,5 @@
-"""Read-only: print one round's Circles as JSON (members, proposals, comments).
+"""Read-only: print one round's Circles as JSON (members, medal holders,
+proposals with scores, comments).
 
 Used by simulate_agents_demo.py for rounds after the first, where the app has
 moved the winning proposals into new Circles. Run inside the container:
@@ -15,6 +16,7 @@ from sqlalchemy import select  # noqa: E402
 
 from infrastructure.db.session import AsyncSessionLocal  # noqa: E402
 from infrastructure.models import Comment, Group, GroupMember, Proposal, User  # noqa: E402
+from repositories.fractal_repos import get_representatives_for_group_repo  # noqa: E402
 
 
 async def main(round_id: int) -> None:
@@ -44,14 +46,19 @@ async def main(round_id: int) -> None:
                     "title": p.title,
                     "body": p.body or "",
                     "creator_user_id": p.creator_user_id,
+                    "score_per_level": p.score_per_level or [],
+                    "total_score": p.total_score,
                     "comments": [
                         {"id": c.id, "user_id": c.user_id, "group_id": c.group_id, "text": c.text}
                         for c in comments
                     ],
                 })
 
+            reps = await get_representatives_for_group_repo(db, g.id, round_id)
             out.append({
                 "group_id": g.id,
+                "level": g.level,
+                "representatives": {str(place): uid for place, uid in sorted((reps or {}).items())},
                 "members": [{"user_id": uid, "username": name} for uid, name in members],
                 "proposals": props_out,
             })

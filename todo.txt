@@ -29,3 +29,28 @@ Hide all test routers
 
 
 with 2 users I get 2 open Fractal App messages
+
+
+Synthesis phase — the final Circle writes one proposal (planned 2026-12-11)
+-----------------------------------------------------------------------------
+Today a fractal ends with a ranked list of fragments. Add a phase after the
+final round's vote, instead of closing the fractal:
+1. Draft: the final Circle's top 3 representatives (gold/silver/bronze) write
+   ONE one-page proposal + appendix from all contributions, comments and
+   scores in the Circle. Every point cites its sources (P-numbers). Conflicts
+   go to "minority views"; contested terms get definitions.
+2. Review: every member of the final Circle - approve / amend / object.
+3. Revise: the drafters answer each review (one round).
+4. Final Circle vote: approve/object, passes with >= 2/3.
+5. Ratification: every participant approves/objects; shown with the result.
+Build:
+- Round type/phase "synthesis" + timing in the poller (close_last_round
+  starts it instead of closing the fractal).
+- Document = Proposal(type="synthesis") in the final Circle, with version
+  history; edit rights for the top 3; others comment with normal comments.
+- Approve/object votes + counts; document at the top of the tree view.
+- Dashboard: document view + editor for the drafters (the riskiest part).
+- Optional: "AI first draft" button (needs an API key or a server-side
+  claude call; the prompt in scripts/simulate_synthesis.py is the start).
+Prototype today: scripts/simulate_synthesis.py writes
+data/synthesis/fractal_<id>.json, shown at /api/v1/fractals/<id>/document.

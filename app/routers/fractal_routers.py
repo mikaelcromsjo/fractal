@@ -4,6 +4,7 @@ from datetime import datetime
 from jose import jwt, JWTError
 from datetime import datetime, timedelta
 import json
+import os
 from fastapi import APIRouter, Depends, HTTPException, status, Request, Query
 from fastapi.responses import JSONResponse, HTMLResponse, Response
 from pydantic import BaseModel, Field
@@ -875,6 +876,27 @@ async def get_fractal_tree(
         raise HTTPException(status_code=404, detail="No rounds found")
     return tree
 
+# Final proposal written by the last Circle (for now produced by
+# scripts/simulate_synthesis.py; see todo.txt for the in-app version).
+DOCUMENT_DIR = os.environ.get("FRACTAL_DOCUMENT_DIR", "/dbdata/synthesis")
+
+
+def _document_path(fractal_id: int) -> str:
+    return os.path.join(DOCUMENT_DIR, f"fractal_{int(fractal_id)}.json")
+
+
+@router.get("/{fractal_id}/document", response_class=HTMLResponse)
+async def get_fractal_document(request: Request, fractal_id: int):
+    """The final Circle's one-page proposal with appendix, if one exists."""
+    path = _document_path(fractal_id)
+    if not os.path.exists(path):
+        raise HTTPException(status_code=404, detail="No document for this fractal")
+    with open(path, encoding="utf-8") as f:
+        doc = json.load(f)
+    html = templates.get_template("synthesis.html").render(request=request, d=doc)
+    return HTMLResponse(html)
+
+
 @router.get("/{fractal_id}/tree_view", response_class=HTMLResponse)
 async def get_fractal_tree_view(
     request: Request,
@@ -887,6 +909,8 @@ async def get_fractal_tree_view(
     data = await get_full_fractal_tree(db, fractal_id)
     if not data.get("rounds"):
         raise HTTPException(status_code=404, detail="No rounds found")
+    if os.path.exists(_document_path(fractal_id)):
+        data["document_url"] = f"/api/v1/fractals/{fractal_id}/document"
     template = templates.get_template("tree_view.html")
     html = template.render(request=request, data=data)
     return HTMLResponse(html)

@@ -56,6 +56,20 @@
             cursor: pointer;
         }
         #round-nav a:hover, #expand-all:hover { background: #f0f4ff; }
+        #tree-header a.doc-link { font-weight: 700; }
+        .doc-banner {
+            display: block;
+            margin: 0 0 14px;
+            padding: 10px 14px;
+            background: #fffbea;
+            border: 2px solid #ffda77;
+            border-radius: 12px;
+            color: #333;
+            text-decoration: none;
+            font-size: 14px;
+        }
+        .doc-banner:hover { background: #fff3c4; }
+        .prop:target { outline: 3px solid #5fd4e8; }
 
         /* ===== Rounds as rows, final round on top ===== */
         main { padding: 16px 20px 40px; }
@@ -179,6 +193,9 @@
     % endfor
     </nav>
     <button id="expand-all" type="button">Expand all</button>
+    % if data.get('document_url'):
+    <a class="doc-link" href="${data['document_url']}">📄 Final proposal</a>
+    % endif
     <a href="/app?fractal_id=${data.get('fractal_id')}">← Back to app</a>
 </div>
 
@@ -191,6 +208,9 @@
     n_props = sum(len(g['cards']) for g in rnd['groups'])
 %>
     <section class="round-row d-${detail} ${'final' if idx == last_idx else ''}" id="round-${rnd['level']}">
+        % if idx == last_idx and data.get('document_url'):
+        <a class="doc-banner" href="${data['document_url']}">📄 The final Circle turned this into one proposal — <b>read it</b> →</a>
+        % endif
         <h2 class="round-title">
             Round ${rnd['level'] + 1}${' · Result' if idx == last_idx and rnd.get('status') == 'closed' else ''}
             <span class="round-meta">${len(rnd['groups'])} circle${'' if len(rnd['groups']) == 1 else 's'} · ${n_props} proposal${'' if n_props == 1 else 's'}</span>
@@ -218,7 +238,7 @@
     is_winner = card['id'] in winner_ids
     next_gid = next_circles.get(card['id'])
 %>
-                <div class="prop ${'winner' if is_winner else ''}">
+                <div class="prop ${'winner' if is_winner else ''}"${(' id="prop-%d"' % card['id']) if idx == last_idx else '' | n}>
                     <div class="prop-line">
                         <span class="score ${'zero' if not score else ''}">${score}</span>
                         <span class="prop-title">${card['title']} <span class="author">${card['username']}</span></span>

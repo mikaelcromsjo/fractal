@@ -1,0 +1,223 @@
+<%
+    doc = d['document']
+    sections = [('principles', 'Principles'), ('structure', 'Structure'),
+                ('first_steps', 'First steps'), ('risks', 'Risks and open questions')]
+    by_ref = {s['ref']: s for s in d.get('sources', [])}
+    medal_icon = {'gold': '🥇', 'silver': '🥈', 'bronze': '🥉'}
+    verdict_icon = {'approve': '✅', 'amend': '✏️', 'object': '⛔'}
+    fv = d.get('final_vote') or {}
+    rt = d.get('ratification') or {}
+    process = d.get('process') or {}
+
+    def pct(part, whole):
+        return round(100 * part / whole) if whole else 0
+%>
+<%def name="cite(sources)">
+    % for ref in sources:
+<% s = by_ref.get(ref) %>
+        % if s:
+        <a class="cite" href="/api/v1/fractals/${d['fractal_id']}/tree_view#prop-${s['proposal_id']}" title="${s['title']} — ${s['author']}">${ref}</a>
+        % else:
+        <span class="cite">${ref}</span>
+        % endif
+    % endfor
+</%def>
+<%def name="points(items)">
+    <ul class="points">
+    % for item in items:
+        <li>${item['text']} ${cite(item.get('sources') or [])}</li>
+    % endfor
+    </ul>
+</%def>
+<%def name="vote_list(votes)">
+    <ul class="votes">
+    % for v in votes:
+        <li><span class="verdict ${v['verdict']}">${verdict_icon.get(v['verdict'], '')} ${v['verdict']}</span>
+            <b>${v['name']}</b>${(' ' + medal_icon[v['medal']]) if v.get('medal') in medal_icon else ''} — ${v['reason']}</li>
+    % endfor
+    </ul>
+</%def>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>${doc['title']} — ${d.get('fractal_name') or 'Fractal'}</title>
+    <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48dGV4dCB5PSIuOWVtIiBmb250LXNpemU9IjkwIj7inYTvuI88L3RleHQ+PC9zdmc+">
+    <style>
+        body { font-family: "Telegram", sans-serif; margin: 0; background: #f5f5f5; color: #222; }
+        #top {
+            background: #fff; padding: 12px 20px; border-bottom: 1px solid #ddd;
+            display: flex; align-items: center; gap: 16px; position: sticky; top: 0; z-index: 5;
+        }
+        #top .name { font-size: 15px; font-weight: 700; flex: 1; min-width: 0; }
+        #top a { color: #0088cc; text-decoration: none; font-size: 14px; white-space: nowrap; }
+        main { max-width: 820px; margin: 20px auto 60px; padding: 0 16px; }
+        .page { background: #fff; border-radius: 14px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); padding: 28px 32px; }
+        .question { font-size: 13px; color: #888; margin: 0 0 6px; }
+        h1 { font-size: 24px; margin: 0 0 14px; line-height: 1.25; }
+        .answer {
+            background: #fffbea; border: 2px solid #ffda77; border-radius: 12px;
+            padding: 12px 16px; font-size: 16px; line-height: 1.5; margin-bottom: 14px;
+        }
+        .meta { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; color: #666; margin-bottom: 6px; }
+        .chip { background: #f0f4ff; color: #4a6fdc; border-radius: 999px; padding: 3px 10px; }
+        .chip.ok { background: #e8f7ee; color: #1e7b45; }
+        .chip.sim { background: #f3eefc; color: #7a4fc9; }
+        h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: #777; margin: 22px 0 6px; }
+        .points { margin: 0; padding-left: 20px; line-height: 1.55; font-size: 15px; }
+        .points li { margin: 4px 0; }
+        .cite {
+            display: inline-block; font-size: 11px; font-weight: 700; color: #b8860b; background: #fff6d6;
+            border-radius: 6px; padding: 0 5px; text-decoration: none; margin-left: 2px; vertical-align: 1px;
+        }
+        a.cite:hover { background: #ffe9a0; }
+        .appendix { margin-top: 18px; }
+        .appendix > h2.big { font-size: 16px; color: #444; text-transform: none; letter-spacing: 0; margin-top: 30px; }
+        .appendix .page { margin-top: 10px; }
+        dl { margin: 0; font-size: 14px; line-height: 1.5; }
+        dt { font-weight: 700; margin-top: 6px; }
+        dd { margin: 0 0 4px; color: #444; }
+        table { border-collapse: collapse; width: 100%; font-size: 13px; }
+        th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eee; vertical-align: top; }
+        th { color: #888; font-weight: 600; font-size: 12px; }
+        td.num { text-align: right; font-weight: 700; }
+        .votes { list-style: none; margin: 0; padding: 0; font-size: 13px; line-height: 1.45; }
+        .votes li { padding: 5px 0; border-bottom: 1px solid #f2f2f2; }
+        .verdict { display: inline-block; min-width: 82px; font-weight: 700; font-size: 12px; }
+        .verdict.approve { color: #1e7b45; } .verdict.amend { color: #b8860b; } .verdict.object { color: #c0392b; }
+        details { margin-top: 8px; }
+        summary { cursor: pointer; font-weight: 600; font-size: 14px; color: #0088cc; }
+        .circle-votes { margin: 10px 0; }
+        .circle-votes h3 { font-size: 13px; margin: 0 0 4px; color: #555; }
+        .muted { color: #999; font-size: 12px; }
+        @media print {
+            #top, details:not([open]) { display: none; }
+            body { background: #fff; } .page { box-shadow: none; padding: 0; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="top">
+    <span class="name">❄️ ${d.get('fractal_name') or 'Fractal'}</span>
+    <a href="/api/v1/fractals/${d['fractal_id']}/tree_view">🌳 Tree</a>
+    <a href="/app?fractal_id=${d['fractal_id']}">← Back to app</a>
+</div>
+
+<main>
+<article class="page">
+    <p class="question">${d.get('question') or ''}</p>
+    <h1>${doc['title']}</h1>
+    <div class="answer">${doc['answer']}</div>
+    <div class="meta">
+        <span class="chip">Drafted by
+        % for dr in d.get('drafters', []):
+            ${medal_icon.get(dr['medal'], '')} ${dr['name']}
+        % endfor
+        </span>
+        % if fv.get('total'):
+        <span class="chip ok">Final Circle: ${fv['approve']}/${fv['total']} approve</span>
+        % endif
+        % if rt.get('total'):
+        <span class="chip ok">All participants: ${rt['approve']}/${rt['total']} approve (${pct(rt['approve'], rt['total'])}%)</span>
+        % endif
+        % if d.get('simulated'):
+        <span class="chip sim">Simulated with AI agents</span>
+        % endif
+    </div>
+
+    % for key, heading in sections:
+    <h2>${heading}</h2>
+    ${points(doc.get(key) or [])}
+    % endfor
+</article>
+
+<section class="appendix">
+    <h2 class="big">Appendix</h2>
+
+    <div class="page">
+        <h2 style="margin-top:0">Minority views</h2>
+        % if doc.get('minority_views'):
+        <ul class="points">
+        % for m in doc['minority_views']:
+            <li>${m['view']} <span class="muted">— ${m['held_by']}</span></li>
+        % endfor
+        </ul>
+        % else:
+        <p class="muted">None recorded.</p>
+        % endif
+
+        % if doc.get('definitions'):
+        <h2>Definitions</h2>
+        <dl>
+        % for df in doc['definitions']:
+            <dt>${df['term']}</dt><dd>${df['meaning']}</dd>
+        % endfor
+        </dl>
+        % endif
+
+        <h2>Sources — the final Circle's contributions</h2>
+        <table>
+            <tr><th></th><th>Contribution</th><th>Author</th><th style="text-align:right">Score</th></tr>
+            % for s in d.get('sources', []):
+            <tr>
+                <td><a class="cite" href="/api/v1/fractals/${d['fractal_id']}/tree_view#prop-${s['proposal_id']}">${s['ref']}</a></td>
+                <td>${s['title']}</td><td>${s['author']}</td><td class="num">${s['score']}</td>
+            </tr>
+            % endfor
+        </table>
+    </div>
+
+    <h2 class="big">How this was decided</h2>
+    <div class="page">
+        <h2 style="margin-top:0">1 · Draft by the representatives</h2>
+        % if process.get('drafting_notes'):
+        <ul class="votes">
+        % for n in process['drafting_notes']:
+            <li><b>${n['drafter']}</b> — ${n['note']}</li>
+        % endfor
+        </ul>
+        % endif
+        % if process.get('draft'):
+        <details>
+            <summary>Read the first draft</summary>
+            <h2>${process['draft']['title']}</h2>
+            <p>${process['draft']['answer']}</p>
+            % for key, heading in sections:
+            <h2>${heading}</h2>
+            ${points(process['draft'].get(key) or [])}
+            % endfor
+        </details>
+        % endif
+
+        <h2>2 · Review by the final Circle</h2>
+        ${vote_list(process.get('reviews') or [])}
+
+        % if process.get('responses'):
+        <h2>3 · The drafters' responses</h2>
+        <ul class="votes">
+        % for r in process['responses']:
+            <li><b>${r['person']}</b> — ${r['response']}</li>
+        % endfor
+        </ul>
+        % endif
+
+        <h2>4 · Final Circle vote — ${fv.get('approve', 0)}/${fv.get('total', 0)} approve</h2>
+        ${vote_list(fv.get('votes') or [])}
+
+        <h2>5 · All participants — ${rt.get('approve', 0)}/${rt.get('total', 0)} approve</h2>
+        % for c in rt.get('circles', []):
+<% yes = sum(1 for v in c['votes'] if v['verdict'] == 'approve') %>
+        <details class="circle-votes">
+            <summary>Circle ${c['group_id']} — ${yes}/${len(c['votes'])} approve</summary>
+            ${vote_list(c['votes'])}
+        </details>
+        % endfor
+
+        <p class="muted" style="margin-top:16px">Generated ${d.get('created_at', '')}${(' · model ' + d['model']) if d.get('model') else ''}.</p>
+    </div>
+</section>
+</main>
+</body>
+</html>
