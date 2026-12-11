@@ -707,7 +707,7 @@ p{
         <p id="web-picker-info" style="margin:0 0 16px; font-size:14px; color:#555;">You're not currently in any active Fractal.</p>
 
         <button id="web-demo-btn" type="button" style="width:100%; text-align:left; padding:12px; border:1px solid #cfeaf5; background:#f2fafd; border-radius:8px; cursor:pointer; margin-bottom:12px; font-size:14px; color:#0088cc;">
-            👀 View a demo: <strong>Digital Rights &amp; Privacy Forum</strong>
+            👀 View a demo: <strong>Freedom Network (AI demo)</strong>
         </button>
 
         <div style="border:1px solid #eee; border-radius:8px; padding:14px; margin-bottom:12px;">
@@ -845,7 +845,7 @@ p{
 
         demoBtn.addEventListener("click", () => {
             hideFractalPicker();
-            location.href = "/app?fractal_id=1";
+            location.href = "/api/v1/fractals/16/tree_view";  // Freedom Network (AI demo)
         });
 
         joinBtn.addEventListener("click", () => {
