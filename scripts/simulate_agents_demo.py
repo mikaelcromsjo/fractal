@@ -114,6 +114,7 @@ SYSTEM = (
     "where that fits the person. Do not make everyone polite, balanced or complementary. "
     "Write in plain English, first person, as each person would actually write."
 )
+MEDALS = ["gold", "silver", "bronze"]
 AGENT_DIR = tempfile.mkdtemp(prefix="fractal-agents-")  # empty cwd: no project context
 
 
@@ -226,11 +227,12 @@ def step_comment(people: list, proposals: list, people_by_uid: dict, label: str,
 
 def step_vote(people: list, proposals: list, people_by_uid: dict, label: str, final: bool) -> dict:
     n, m = len(people), len(proposals)
+    medal_keys = MEDALS[:min(3, n - 1)]  # a Circle of 3 can only give gold and silver
     refs = [c["ref"] for p in proposals for c in p["comments"] if c.get("votable")]
     comment_author = {c["ref"]: c["user_id"] for p in proposals for c in p["comments"] if c.get("votable")}
     schema = {"type": "object", "required": ["votes"], "properties": {"votes": {
         "type": "array", "items": {"type": "object",
-                                   "required": ["person", "proposal_scores", "comment_ratings", "gold", "silver", "bronze"],
+                                   "required": ["person", "proposal_scores", "comment_ratings", *medal_keys],
                                    "properties": {
                                        "person": {"type": "integer"},
                                        "proposal_scores": {"type": "object", "additionalProperties": {"type": "integer"}},
@@ -254,9 +256,10 @@ def step_vote(people: list, proposals: list, people_by_uid: dict, label: str, fi
             for k, s in v["comment_ratings"].items():
                 if k not in comment_author or not 1 <= s <= 3:
                     errs.append(f"person {i}: bad comment rating {k}={s}")
-            medals = [v["gold"], v["silver"], v["bronze"]]
-            if len(set(medals)) != 3 or i in medals or any(not 1 <= x <= n for x in medals):
-                errs.append(f"person {i}: medals must be 3 different other people, got {medals}")
+            medals = [v.get(k) for k in medal_keys]
+            if (None in medals or len(set(medals)) != len(medals) or i in medals
+                    or any(not 1 <= x <= n for x in medals)):
+                errs.append(f"person {i}: {', '.join(medal_keys)} must be different other people, got {medals}")
         return errs
 
     prompt = (
@@ -269,8 +272,8 @@ def step_vote(people: list, proposals: list, people_by_uid: dict, label: str, fi
         "Use the whole range; people disagree.\n"
         f"- comment_ratings: 1-3 stars for EVERY comment marked with a C-number that is not their own "
         f"(keys like {refs[0] if refs else 'C1'}). Only rate C-numbered comments.\n"
-        "- gold, silver, bronze: the person numbers of three DIFFERENT other people (never themselves) they "
-        "want to represent this Circle at the next level, best first.\n"
+        f"- {', '.join(medal_keys)}: the person numbers of {len(medal_keys)} DIFFERENT other people (never "
+        "themselves) they want to represent this Circle at the next level, best first.\n"
         f"Return exactly one entry per person 1..{n}."
     )
     return claude(prompt, schema, validate, f"{label} vote")
@@ -325,7 +328,7 @@ def run_circle(fractal_id: int, round_id: int, group: dict, persona_of: dict, fi
             c = comment_by_ref[k]
             if c["user_id"] != uid:
                 api("POST", "/vote_comment", {"comment_id": c["id"], "voter_user_id": uid, "vote": int(s)})
-        for points, key in ((3, "gold"), (2, "silver"), (1, "bronze")):
+        for points, key in zip((3, 2, 1), MEDALS[:min(3, len(people) - 1)]):
             api("POST", "/vote_representative", {"group_id": gid, "round_id": round_id, "voter_user_id": uid,
                                                  "candidate_user_id": people[v[key] - 1]["user_id"],
                                                  "points": points})
