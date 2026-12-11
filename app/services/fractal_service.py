@@ -1172,33 +1172,29 @@ async def check_fractals(db: AsyncSession):
 #                    print(f"        ✅ Already closed")
                     continue
                 
-                # PRIORITY 1: Force overdue (any status, 2min grace)
-                overdue_grace = timedelta(minutes=2)
-                if now > close_time + overdue_grace:
-                    overdue_mins = (now - close_time).total_seconds() / 60
-                    print(f"        🛑 OVERDUE +{overdue_mins:.1f}min - FORCE CLOSING")
-                    await close_round_repo(db, round_obj.id)
+                # PRIORITY 1: Close — any open/vote round past its end time, however
+                # late (e.g. the server was down at close time). It is closed the
+                # normal way, scored and promoted, so the fractal carries on.
+                if round_obj.status in ("open", "vote") and now >= close_time:
+                    if fractal.status == "closed":
+                        # Leftover round in a finished fractal: don't score or promote
+                        print(f"        ⏹️ Fractal already closed - marking round closed only")
+                        await close_round_repo(db, round_obj.id)
+                        continue
+                    late_mins = (now - close_time).total_seconds() / 60
+                    print(f"        🔴 CLOSING ({late_mins:.1f}min after end) - close_last_round")
+                    await close_last_round(db, fractal.id)
                     continue
 
                 # PRIORITY 2: Half-way (5min window, ONLY "open")
                 half_window_start = half_way_time
                 half_window_end = half_way_time + timedelta(minutes=5)
-                if (round_obj.status == "open" and 
+                if (round_obj.status == "open" and
                     half_window_start <= now <= half_window_end):
                     mins_in = (now - half_window_start).total_seconds() / 60
                     print(f"        🟡 HALFWAY ({mins_in:.1f}min in) - round_half_way_service")
                     await round_half_way_service(db, fractal.id)  # → sets "vote"
                     await db.refresh(round_obj)
-                    continue
-
-                # PRIORITY 3: Close (10min window, "open" or "vote")
-                close_window_start = close_time
-                close_window_end = close_time + timedelta(minutes=10)
-                if (round_obj.status in ("open", "vote") and
-                    close_window_start <= now <= close_window_end):
-                    mins_in = (now - close_window_start).total_seconds() / 60
-                    print(f"        🔴 CLOSING ({mins_in:.1f}min in) - close_last_round")
-                    await close_last_round(db, fractal.id)
                     continue
 
                 # Active logging
