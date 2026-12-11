@@ -68,22 +68,27 @@ async def lifespan(app: FastAPI):
     bot, _ = init_bot()
 
 
-    await bot.delete_webhook(drop_pending_updates=True)
-    await bot.set_webhook(f"https://fractal.ia-ai.se/api/v1/fractals/webhook/{settings.bot_token}")
+    # Telegram setup must not take the web app down with it (e.g. a revoked
+    # BOT_TOKEN makes these calls raise Unauthorized).
+    try:
+        await bot.delete_webhook(drop_pending_updates=True)
+        await bot.set_webhook(f"https://fractal.ia-ai.se/api/v1/fractals/webhook/{settings.bot_token}")
 
-    # Private chat commands
-    private_commands = [
-        BotCommand(command="start", description="Show Menu"),
-        BotCommand(command="help", description="Information"),
-        BotCommand(command="dashboard", description="Fractal App"),
-    ]
+        # Private chat commands
+        private_commands = [
+            BotCommand(command="start", description="Show Menu"),
+            BotCommand(command="help", description="Information"),
+            BotCommand(command="dashboard", description="Fractal App"),
+        ]
 
-    # Set PRIVATE chat commands
-    await bot.set_my_commands(
-        private_commands,
-        scope=BotCommandScopeAllPrivateChats()
-    )
-    print("✅ Bot menu commands set!")
+        # Set PRIVATE chat commands
+        await bot.set_my_commands(
+            private_commands,
+            scope=BotCommandScopeAllPrivateChats()
+        )
+        print("✅ Bot menu commands set!")
+    except Exception as e:
+        print(f"❌ Telegram bot setup failed, continuing without it: {e}")
 
     if getattr(app.state, "poller_started", False):
         print("⚠️ Poller already running. Skipping duplicate start.")

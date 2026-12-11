@@ -1309,3 +1309,13 @@ async def rep_vote_card(db: AsyncSession, user_id: int, group_id: int, fractal_i
         html.append("</div>")
         return "\n".join(html)
 
+
+
+async def exit_active_fractal(db: AsyncSession, telegram_id: str) -> bool:
+    """Clear the user's active fractal (they stay a member; it just stops
+    being the one the app opens). Returns False if the user doesn't exist."""
+    user = await get_user_by_telegram_id_repo(db, str(telegram_id))
+    if not user:
+        return False
+    await set_active_fractal_repo(db, user.id, None)
+    return True

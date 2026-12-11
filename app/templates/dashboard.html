@@ -574,10 +574,34 @@ p{
             padding: 12px 16px;
             border-bottom: 1px solid #ddd;
             flex-shrink: 0;
-            _display:none;
+            display: flex;
+            align-items: center;
+            gap: 12px;
         }
         #status-panel p {
             margin: 0;
+            flex: 1;
+            min-width: 0;
+        }
+        #status-actions {
+            display: flex;
+            gap: 8px;
+            margin-left: auto;
+            flex-shrink: 0;
+        }
+        #status-actions button {
+            display: none;
+            padding: 6px 12px;
+            border-radius: 8px;
+            border: 1px solid #ccc;
+            background: #fff;
+            color: #333;
+            font-size: 13px;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        #status-actions button:hover {
+            background: #f0f0f0;
         }
         #cards-container {
             display: flex;
@@ -705,6 +729,10 @@ p{
 
 <div id="status-panel">
     <p id="status">Authenticating...</p>
+    <div id="status-actions">
+        <button id="exit-fractal-btn" type="button">Exit fractal</button>
+        <button id="logout-btn" type="button">Logout</button>
+    </div>
 </div>
 
 <div id="cards-container">
@@ -897,6 +925,7 @@ fetch(authUrl, {
             statusEl.innerText = "";
         }
         console.log("Auth context:", data);
+        exitFractalBtn.style.display = currentFractalId ? "inline-block" : "none";
 
 
         if (userStatus != "active" || roundStatus == "closed"){
@@ -955,6 +984,40 @@ fetch(authUrl, {
     const descInput = document.getElementById("proposal-desc");
     const charCount = document.getElementById("char-count");
     const cardsContainer = document.getElementById("cards-container");
+    const exitFractalBtn = document.getElementById("exit-fractal-btn");
+    const logoutBtn = document.getElementById("logout-btn");
+
+    // ---- Exit fractal: stop having it as the active one (membership is kept) ----
+    exitFractalBtn.addEventListener("click", function() {
+        if (!confirm("Exit " + (fractalName ? "\"" + fractalName + "\"" : "this fractal") + "? You stay a member and can open it again later.")) return;
+        exitFractalBtn.disabled = true;
+        const body = isWebMode
+            ? { web_id: getOrCreateWebId() }
+            : { init_data: tg ? tg.initData : "" };
+        fetch("/api/v1/fractals/exit_fractal", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body)
+        })
+        .then(res => {
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            location.href = location.pathname; // reload without ?fractal_id
+        })
+        .catch(err => {
+            console.error(err);
+            exitFractalBtn.disabled = false;
+            statusEl.innerText = "Could not exit fractal.";
+        });
+    });
+
+    // ---- Logout (web mode): forget this browser's guest identity ----
+    if (isWebMode) logoutBtn.style.display = "inline-block";
+    logoutBtn.addEventListener("click", function() {
+        if (!confirm("Log out? This browser forgets your guest identity, so you'll start as a new guest next time.")) return;
+        localStorage.removeItem("fractal_web_id");
+        localStorage.removeItem("fractal_web_name");
+        location.href = "/app";
+    });
 
     // ---- Kick off auth: ask for a name first in web mode, straight away in Telegram ----
     if (isWebMode) {

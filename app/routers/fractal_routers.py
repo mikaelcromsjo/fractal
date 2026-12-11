@@ -55,7 +55,8 @@ from services.fractal_service import (
     get_or_build_round_tree_repo,
     get_last_round_repo,
     calculate_rep_results,
-    get_full_fractal_tree
+    get_full_fractal_tree,
+    exit_active_fractal
 )
 
 from telegram.bot import process_update
@@ -370,6 +371,33 @@ async def fractals_web_auth(
     except Exception as e:
         print(f"❌ Web auth failed: {e}")
         raise HTTPException(status_code=400, detail=str(e))
+
+
+class ExitFractalRequest(BaseModel):
+    web_id: Optional[str] = None
+    init_data: Optional[str] = None
+
+
+@router.post("/exit_fractal")
+async def fractals_exit_fractal(
+    request: ExitFractalRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Stop having a fractal as the user's active one (membership is kept).
+    Identifies the user the same way /web_auth (web_id) or /auth (init_data) does."""
+    if request.init_data:
+        try:
+            validate(request.init_data, settings.bot_token)
+            telegram_id = str(parse(request.init_data)["user"]["id"])
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"Invalid init_data: {e}")
+    elif request.web_id:
+        telegram_id = request.web_id
+    else:
+        raise HTTPException(status_code=400, detail="web_id or init_data required")
+
+    found = await exit_active_fractal(db, telegram_id)
+    return {"ok": True, "user_found": found}
 
 # ---------- HTML Endpoints ----------
 templates = TemplateLookup(
