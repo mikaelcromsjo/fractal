@@ -22,3 +22,6 @@ Thumbs.db
 backend/data/*.json
 # Generated fractal documents (scripts/simulate_synthesis.py)
 data/synthesis/
+
+# Simulation personas (scripts/simulate_agents_demo.py)
+data/sim/

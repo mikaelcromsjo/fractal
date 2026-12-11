@@ -16,7 +16,7 @@ finished demo fractal; nothing is written to the database. The result is
 saved as data/synthesis/fractal_<id>.json, which the app shows at
 /api/v1/fractals/<id>/document (linked from the tree view).
 
-    python3 scripts/simulate_synthesis.py <fractal_id> --seed <seed of the demo run>
+    python3 scripts/simulate_synthesis.py <fractal_id> [--seed <seed, for older runs>]
 """
 import argparse
 import concurrent.futures as cf
@@ -51,7 +51,24 @@ def load(fractal_id: int, seed: int):
     rounds = [(int(r), int(lv)) for r, lv in sql(
         f"select id, level from rounds where fractal_id = {int(fractal_id)} order by level")]
 
-    # Personas: the demo run made them from its seed, in web_id order
+    saved = sim.load_personas(fractal_id)
+    if saved:
+        persona_of = saved
+    else:
+        if seed is None:
+            sys.exit("No saved personas for this fractal; give --seed of the demo run.")
+        persona_of = personas_from_seed(fractal_id, seed)
+
+    final_round_id, final_level = rounds[-1]
+    circles = sim.circle_state(final_round_id)
+    if len(circles) != 1:
+        sys.exit(f"The final round has {len(circles)} Circles; expected 1.")
+    first_circles = sim.circle_state(rounds[0][0])
+    return name, question, final_level, circles[0], first_circles, persona_of
+
+
+def personas_from_seed(fractal_id: int, seed: int) -> dict:
+    """Older runs saved no personas: rebuild them from the run's seed, in web_id order."""
     users = sql("select u.id, u.username, u.telegram_id from users u join fractal_members m on m.user_id = u.id "
                 f"where m.fractal_id = {int(fractal_id)} and u.telegram_id like 'demo-%'")
     if not users:
@@ -63,13 +80,7 @@ def load(fractal_id: int, seed: int):
         if p["name"] != username:
             sys.exit(f"Seed {seed} does not reproduce this run ({p['name']} != {username}).")
         persona_of[int(uid)] = p
-
-    final_round_id, final_level = rounds[-1]
-    circles = sim.circle_state(final_round_id)
-    if len(circles) != 1:
-        sys.exit(f"The final round has {len(circles)} Circles; expected 1.")
-    first_circles = sim.circle_state(rounds[0][0])
-    return name, question, final_level, circles[0], first_circles, persona_of
+    return persona_of
 
 # ---------------------------------------------------------------- text blocks for prompts
 
@@ -157,7 +168,8 @@ def votes_problems(d: dict, n: int) -> list:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("fractal_id", type=int)
-    ap.add_argument("--seed", type=int, required=True, help="seed printed by simulate_agents_demo.py")
+    ap.add_argument("--seed", type=int, default=None,
+                    help="only for runs without a saved persona file: the seed printed by the demo run")
     args = ap.parse_args()
     t0 = time.time()
 

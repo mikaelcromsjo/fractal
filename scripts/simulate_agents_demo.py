@@ -16,6 +16,7 @@ import argparse
 import concurrent.futures as cf
 import datetime as dt
 import json
+import os
 import random
 import subprocess
 import sys
@@ -86,8 +87,28 @@ def make_personas(n: int, rng: random.Random) -> list:
 
 
 def describe(p: dict) -> str:
+    if p.get("description"):
+        return f"{p['name']}: {p['description']}"
     return (f"{p['name']}, {p['age']}, from {p['country']}; {p['education']}; works as {p['occupation']}; "
             f"temperament: {p['temperament']}; political outlook: {p['outlook']}")
+
+PERSONA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "sim")
+
+
+def save_personas(fractal_id: int, seed: int, persona_of: dict) -> None:
+    """Keep who is who, so later steps (e.g. simulate_synthesis.py) can load it."""
+    os.makedirs(PERSONA_DIR, exist_ok=True)
+    with open(os.path.join(PERSONA_DIR, f"fractal_{fractal_id}_personas.json"), "w") as f:
+        json.dump({"seed": seed, "personas": {str(uid): p for uid, p in persona_of.items()}},
+                  f, ensure_ascii=False, indent=2)
+
+
+def load_personas(fractal_id: int):
+    path = os.path.join(PERSONA_DIR, f"fractal_{fractal_id}_personas.json")
+    if not os.path.exists(path):
+        return None
+    with open(path) as f:
+        return {int(uid): p for uid, p in json.load(f)["personas"].items()}
 
 # ---------------------------------------------------------------- app API
 
@@ -293,13 +314,21 @@ def run_circle(fractal_id: int, round_id: int, group: dict, persona_of: dict, fi
 
     proposals = group.get("proposals") or []
     if not final:
-        contrib = step_contribute(people, label)
-        for c in sorted(contrib["contributions"], key=lambda c: c["person"]):
-            uid = people[c["person"] - 1]["user_id"]
+        # People with a fixed contribution (e.g. the convener) post it as is; the
+        # others write theirs without seeing it.
+        writers = [p for p in people if not p["persona"].get("contribution")]
+        new = []
+        if writers:
+            contrib = step_contribute(writers, label)
+            new = [(writers[c["person"] - 1]["user_id"], c["title"], c["body"])
+                   for c in sorted(contrib["contributions"], key=lambda c: c["person"])]
+        new += [(p["user_id"], p["persona"]["contribution"]["title"], p["persona"]["contribution"]["body"])
+                for p in people if p["persona"].get("contribution")]
+        for uid, title, body in new:
             r = api("POST", "/create_proposal", {
                 "fractal_id": fractal_id, "group_id": gid, "round_id": round_id,
-                "title": c["title"][:300], "body": c["body"][:2000], "creator_user_id": uid})
-            proposals.append({"id": r["proposal"]["id"], "title": c["title"], "body": c["body"],
+                "title": title[:300], "body": body[:2000], "creator_user_id": uid})
+            proposals.append({"id": r["proposal"]["id"], "title": title, "body": body,
                               "creator_user_id": uid, "comments": []})
 
     # earlier comments (later rounds) are context only, not rated
@@ -353,6 +382,8 @@ def main():
     ap.add_argument("--size", type=int, default=6)
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--name", default="Freedom Network (AI demo)")
+    ap.add_argument("--convener", help="JSON file: a fixed participant {name, description, contribution: "
+                                       "{title, body}} who posts that contribution and otherwise takes part")
     args = ap.parse_args()
 
     seed = args.seed if args.seed is not None else random.randrange(10**6)
@@ -371,12 +402,17 @@ def main():
     print(f"🆕 Fractal {fractal_id}: {args.name}", flush=True)
 
     personas = make_personas(n, rng)
+    if args.convener:
+        with open(args.convener) as f:
+            convener = json.load(f)
+        personas[rng.randrange(n)] = convener  # takes a random seat; the app places people in Circles
     persona_of = {}
     for i, p in enumerate(personas):
         r = api("POST", f"/web_auth?fractal_id={fractal_id}",
                 {"web_id": f"demo-{run_id}-{i:02d}", "display_name": p["name"]})
         persona_of[r["user_id"]] = p
     print(f"👥 {n} demo users joined", flush=True)
+    save_personas(fractal_id, seed, persona_of)
 
     round_obj = api("POST", f"/start_fractal/{fractal_id}")["round"]
     level = 0
