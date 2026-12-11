@@ -54,3 +54,35 @@ Build:
   claude call; the prompt in scripts/simulate_synthesis.py is the start).
 Prototype today: scripts/simulate_synthesis.py writes
 data/synthesis/fractal_<id>.json, shown at /api/v1/fractals/<id>/document.
+
+
+Keeper role — someone is assigned to keep the format (noted 2026-12-11)
+-----------------------------------------------------------------------------
+Why: people rarely stand up for a principle unless they are assigned to. A
+group of 25 used fractal circles about 4 times. When the founder could not
+come and the group moved to a new space, it went back to everyone talking
+around a table: nobody had the job of saying "we split into circles".
+The method already assigns carriers for ideas; assign one for the format too.
+Rule:
+- The keeper is not a leader. Their only job is the format of the next
+  meeting: the room, the timer, starting the circles (or starting the
+  fractal in the app). There is always a backup keeper too.
+- Chosen like a carrier: every meeting/fractal ends by choosing the next
+  keeper and backup. The role rotates; nobody keeps it twice in a row
+  unless no one else accepts.
+- A group adopts the method by its own decision, with a review date
+  ("we use fractal circles for our big questions until <date>").
+Build:
+- Final step of a fractal (or of a group's recurring series): a vote "who
+  keeps the format next time?" - pick one person, top = keeper, second =
+  backup. Store on the group/series (keeper_user_id, backup_user_id).
+- Recurring series: a group's fractals belong to a series with a
+  next_meeting date and a review date; a new fractal in the series is
+  started by the keeper (or the backup if the keeper hasn't by start time).
+- Reminders: keeper and backup get a message N days before the meeting
+  ("you keep the format on <date>: start here"), the backup again if the
+  keeper hasn't confirmed. Telegram now; email when web login exists.
+- In-room mode: the app holds the structure so the keeper only presses
+  start - shows each person their circle, the time left, "share your idea",
+  "vote now", who goes on.
+- Show the keeper and backup on the tree view and dashboard.
