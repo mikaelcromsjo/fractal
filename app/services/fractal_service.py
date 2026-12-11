@@ -81,6 +81,29 @@ class HasUserId(Protocol):
 
 # Wrapper
 
+def _fractal_int_setting(fractal, key: str, default: int, minimum: int = 1) -> int:
+    """A numeric fractal setting. create_fractal stores settings in `meta`;
+    the `settings` column is checked first for older fractals."""
+    for source in (fractal.settings or {}, fractal.meta or {}):
+        try:
+            value = int(source.get(key) or 0)
+        except (TypeError, ValueError):
+            value = 0
+        if value >= minimum:
+            return value
+    return default
+
+
+def fractal_group_size(fractal) -> int:
+    """Circle size."""
+    return _fractal_int_setting(fractal, "group_size", settings.GROUP_SIZE_DEFAULT, minimum=2)
+
+
+def fractal_promoted_count(fractal) -> int:
+    """How many top proposals a Circle's representative carries to the next round."""
+    return _fractal_int_setting(fractal, "proposals_per_user", settings.PROPOSALS_PER_USER_DEFAULT)
+
+
 async def create_fractal(
     db: AsyncSession,
     name: str,
@@ -328,11 +351,7 @@ async def start_round(db: AsyncSession, fractal_id: int, level: int, members: Li
 #    group_size = 8  # Could come from fractal settings
 
     fractal = await get_fractal(db, fractal_id)
-    settings_dict = fractal.settings or {}
-
-    group_size = settings_dict.get("group_size")
-    if group_size is None:
-        group_size = settings.GROUP_SIZE_DEFAULT
+    group_size = fractal_group_size(fractal)
 
     groups_flat = domain.divide_into_groups(user_ids, group_size)
 
@@ -540,8 +559,7 @@ async def promote_to_next_round(db: AsyncSession, prev_round_id: int, fractal_id
 
     # Step 4: Divide reps into Rep Circles + map rep → their SINGLE Rep Circle
     fractal = await get_fractal(db, fractal_id)
-    settings_dict = fractal.settings or {}
-    group_size = settings_dict.get("group_size", settings.GROUP_SIZE_DEFAULT)
+    group_size = fractal_group_size(fractal)
     print(f"   👥 [STEP 4] Rep Circle size: {group_size}")
 
     groups_flat = domain.divide_into_groups(unique_reps, group_size)
@@ -557,7 +575,7 @@ async def promote_to_next_round(db: AsyncSession, prev_round_id: int, fractal_id
         new_groups.append(grp)
 
     # Step 5: Each rep carries to THEIR Rep Circle
-    top_count = settings.PROPOSALS_PER_USER_DEFAULT
+    top_count = fractal_promoted_count(fractal)
     print(f"\n   📈 [STEP 5] Reps carrying top {top_count} from source → their Rep Circle...")
     
     promoted_count = 0
@@ -622,8 +640,7 @@ async def __promote_to_next_round(db: AsyncSession, prev_round_id: int, fractal_
 
     # Step 4: Divide reps into Rep Circles + map rep → their SINGLE Rep Circle
     fractal = await get_fractal(db, fractal_id)
-    settings_dict = fractal.settings or {}
-    group_size = settings_dict.get("group_size", settings.GROUP_SIZE_DEFAULT)
+    group_size = fractal_group_size(fractal)
     print(f"   👥 [STEP 4] Rep Circle size: {group_size}")
 
     groups_flat = domain.divide_into_groups(unique_reps, group_size)
@@ -639,7 +656,7 @@ async def __promote_to_next_round(db: AsyncSession, prev_round_id: int, fractal_
         new_groups.append(grp)
 
     # Step 5: Each rep carries to THEIR Rep Circle
-    top_count = settings.PROPOSALS_PER_USER_DEFAULT
+    top_count = fractal_promoted_count(fractal)
     print(f"   📈 [STEP 5] Reps carrying top {top_count} from source → their Rep Circle...")
     
     promoted_count = 0
@@ -699,11 +716,7 @@ async def _promote_to_next_round(db: AsyncSession, prev_round_id: int, fractal_i
     # Step 4: Divide representatives into new groups
 
     fractal = await get_fractal(db, fractal_id)
-    settings_dict = fractal.settings or {}
-
-    group_size = settings_dict.get("group_size")
-    if group_size is None:
-        group_size = settings.GROUP_SIZE_DEFAULT
+    group_size = fractal_group_size(fractal)
 
     groups_flat = domain.divide_into_groups(rep_user_ids, group_size)
     new_groups = []
@@ -714,7 +727,7 @@ async def _promote_to_next_round(db: AsyncSession, prev_round_id: int, fractal_i
         new_groups.append(grp)
 
     # Step 5: Promote top proposals from previous round
-    top_count = settings.PROPOSALS_PER_USER_DEFAULT
+    top_count = fractal_promoted_count(fractal)
 
     for g_prev, grp_new in zip(prev_groups, new_groups):
         top_props = await get_top_proposals_repo(db, g_prev.id, top_count)  # g_prev.id is group_id
@@ -927,6 +940,7 @@ async def get_full_fractal_tree(db: AsyncSession, fractal_id: int) -> Dict:
     Circle's winners (top proposal(s) + gold/silver/bronze representative)."""
     fractal = await get_fractal(db, fractal_id)
     rounds = await get_all_rounds_for_fractal_repo(db, fractal_id)
+    # Fractals so far were promoted with the global default whatever their meta said.
     top_count = settings.PROPOSALS_PER_USER_DEFAULT
 
     rounds_out = []
