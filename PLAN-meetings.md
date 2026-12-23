@@ -477,7 +477,7 @@ versions with the real director endpoint and asserts every screen's state (banne
   the puppet tiles are SYNCHRONISED, all the same loop length, NO SOUND at all, just fun.** One shared choreography clock for the
   whole grid (one `requestAnimationFrame` loop, `t = (now - t0) mod LOOP`, LOOP about 20-30 s, the loop seam invisible: every
   tile is at rest/smile at t=0). A choreography file (plain data, easy to edit, e.g. `app/static/demo/choreography.js`) lists per
-  tile timed events. **Exactly one tile speaks at a time** (mouth moves, with gestures while speaking: point/open/feel/wave;
+  tile timed events. **Usually one tile speaks at a time, and in a few moments two speak at once (fun, like a real call)** (mouth moves, with gestures while speaking: point/open/feel/wave;
   a green speaking outline and the name label highlight on that tile), speakers take turns in a fixed order with short
   hand-overs; **all the other tiles at the same moment do silent reactions**: hand gestures, smile, think, laugh, nod-like head
   movement as the pack allows, never two laughs at the exact same moment on neighbouring tiles, spread them. Over a full loop
@@ -493,8 +493,8 @@ versions with the real director endpoint and asserts every screen's state (banne
   `--speak`/gesture ranges per tile from the same choreography data; ~70 s of rendering per 10 s of video per tile, transparent
   webm, keep files small and note the sizes) played in `<video muted loop playsinline>` started together. Phone layout: 2 tiles per
   row; honour prefers-reduced-motion (static frame, no loop); pause when the tab is hidden; cheap on CPU (draw only changed tiles
-  or at 25 fps). The choreography must be testable without a browser: a pure function `state_at(t)` per tile (speaking, mood,
-  level) with unit tests (one speaker at any t, every tile speaks, loop seam at rest, all events inside LOOP).
+  or at 25 fps). Owner: the puppets are just for fun and need not be exact; do NOT spend effort on checks or tests of the choreography
+  (a trivial sanity test that the data loads and all events lie inside LOOP is enough).
 
 ### Narration text (English, ~45 s; edit lightly if needed, keep it plain)
 "Hi, and welcome! I'm your guide. This is a Fractal Circle. Everyone in the meeting is split into small Circles of about five
