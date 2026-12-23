@@ -391,3 +391,6 @@ the scripted flow, and screenshots/HTML of each page were reviewed for plain lan
 | 3 | Guided experience, opening video | DONE 2026-12-23, verified by orchestrator (400 passed rerun; bypass repro: 409 on web_auth/start_fractal/close_round, 0 members; old-style fractals unaffected; snapshot phase3-guidance-opening) |
 | 4 | Video per Circle (+ on-demand Jitsi wake) | DONE 2026-12-23, verified by orchestrator (528 passed in one clean run; 22/22 on-demand script tests; Jitsi left stopped; snapshot phase4-video). Real browser call NOT tested |
 | 5 | Integration, hardening, docs | DONE and verified 2026-12-23 (568 passed, 1 old collection error; see DEPLOY-meetings.md) |
+
+## Deployed 2026-12-23
+Merged to main (54a185f), image rebuilt, container re-created with APP_SECRET and ENV=production. Migration gave 21 fractals a slug. Smoke test on live passed (invite, host, ics, signup); test data removed. Cron for ondemand.sh installed (devuser). SMTP_HOST empty (mails go to outbox only). Telegram BOT_TOKEN is rejected by Telegram (401): bot disabled, owner said not needed now. DB snapshot: 20261223-1609-before-meetings-deploy-db.
