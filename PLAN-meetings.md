@@ -473,14 +473,28 @@ versions with the real director endpoint and asserts every screen's state (banne
   10 s of video, transparent webm; gestures `--wave` at the start, `--point`, `--open`, `--bow` at the end are welcome).
   Autoplay: start only after the user's "I'm coming"/"Watch" click; show a captions line under the puppet (accessibility, and
   for muted phones) and a Skip button. Playing completion enables "Go to my Circle".
-- **Fake call screen** (replaces the old "Jitsi variant"; the real Jitsi is NOT started or used in Phase 7): built from the
-  puppet. Preferred: the SAME real-time pack in several `<canvas>` tiles (one shared download of the pack; per tile a different
-  mood, blink timing and a pseudo-random "speech level" envelope so tiles take turns talking, a green speaking outline on the
-  tile that talks, different tile background colours, name labels from the Circle's seeded people); fallback: a few pre-rendered
-  looping `speak` webm clips. The page must work on a phone (tiles stack 2 per row), respect prefers-reduced-motion (static
-  frame), stay light on CPU (pause when the tab is hidden), and need no audio. Reuse the narration voice for NOTHING here.
-- Polish: wording read-through for non-technical users, phone layout (no real browser exists: check HTML/CSS by reading and
-  by tests), small fixes found by the Phase 6 scripted run.
+- **Fake call screen** (replaces the old "Jitsi variant"; the real Jitsi is NOT started or used in Phase 7). **Owner, 2026-12-23:
+  the puppet tiles are SYNCHRONISED, all the same loop length, NO SOUND at all, just fun.** One shared choreography clock for the
+  whole grid (one `requestAnimationFrame` loop, `t = (now - t0) mod LOOP`, LOOP about 20-30 s, the loop seam invisible: every
+  tile is at rest/smile at t=0). A choreography file (plain data, easy to edit, e.g. `app/static/demo/choreography.js`) lists per
+  tile timed events. **Exactly one tile speaks at a time** (mouth moves, with gestures while speaking: point/open/feel/wave;
+  a green speaking outline and the name label highlight on that tile), speakers take turns in a fixed order with short
+  hand-overs; **all the other tiles at the same moment do silent reactions**: hand gestures, smile, think, laugh, nod-like head
+  movement as the pack allows, never two laughs at the exact same moment on neighbouring tiles, spread them. Over a full loop
+  every tile speaks at least once and everyone laughs at least once, ideally one shared big laugh near the end of the loop
+  (everyone `laugh` for ~2 s) that leads into the loop start. The mouth of a speaker is driven by a synthetic envelope (smooth
+  random level, pauses at the ends of "sentences"), NOT by audio: no `<audio>`, no AudioContext, no mic. The user's own
+  tile: camera-off silhouette and "You". The user can press the toolbar's hand button: their tile shows a raised hand for a
+  few seconds (nothing else happens). Check in the pack (`/srv/apps/speak/web/avatar.js`, `export_web.py`) which moods can run
+  while speaking (`pray` can; check `wave`/`point`/`open`/`feel`/`laugh`) and design the choreography within what it supports;
+  if a combination isn't possible, say so and use the nearest one. Preferred technique: the SAME real-time pack in several
+  `<canvas>` tiles (one shared download of the pack, ~1.4 MB, cached), different tile background colours, name labels from the
+  Circle's seeded people; fallback ONLY if the real-time player can't do it: `render.py` clips (same `--seconds` for all,
+  `--speak`/gesture ranges per tile from the same choreography data; ~70 s of rendering per 10 s of video per tile, transparent
+  webm, keep files small and note the sizes) played in `<video muted loop playsinline>` started together. Phone layout: 2 tiles per
+  row; honour prefers-reduced-motion (static frame, no loop); pause when the tab is hidden; cheap on CPU (draw only changed tiles
+  or at 25 fps). The choreography must be testable without a browser: a pure function `state_at(t)` per tile (speaking, mood,
+  level) with unit tests (one speaker at any t, every tile speaks, loop seam at rest, all events inside LOOP).
 
 ### Narration text (English, ~45 s; edit lightly if needed, keep it plain)
 "Hi, and welcome! I'm your guide. This is a Fractal Circle. Everyone in the meeting is split into small Circles of about five
