@@ -32,7 +32,7 @@ from domain.fractal_logic import plan_rounds
 from infrastructure.db.session import get_async_session as get_db
 from routers import meetings_router
 from routers.fractal_routers import templates
-from services import embed, meeting_service as meetings, video
+from services import demo_service, embed, meeting_service as meetings, video
 from services.tokens import TokenConfigError
 
 logger = logging.getLogger(__name__)
@@ -55,6 +55,9 @@ FRAME_SRC = list(embed.FRAME_ORIGINS)
 # /m/new (the "Create" button) and the personal / host pages (the web_app buttons in reminders and "stuck" mails).
 TELEGRAM_ANCESTORS = "https://web.telegram.org https://*.telegram.org"
 FRAMEABLE_BY_TELEGRAM = {"new", "me", "host"}
+
+
+DEMO_MEDIA_SRC = ["'self'"]   # the demo's spoken opening (static/demo/opening.mp3); no blob:, no other origin
 
 
 def page_csp(page: str, private: bool = False, extra: Optional[dict] = None) -> str:
@@ -81,10 +84,12 @@ def page_csp(page: str, private: bool = False, extra: Optional[dict] = None) -> 
         "form-action": ["'self'"],
         "frame-ancestors": TELEGRAM_ANCESTORS.split() if telegram else ["'none'"],
     }
+    if extra.get("media-src"):   # only the demo's opening (a voice file from our own server) plays sound
+        parts["media-src"] = extra["media-src"]
     return "; ".join(f"{name} {' '.join(values)}" for name, values in parts.items())
 
 
-def personal_csp() -> str:
+def personal_csp(demo: bool = False) -> str:
     """The personal page also shows an opening video and a call, so it may frame the video hosts and the Jitsi
     host, load Jitsi's external_api.js (when someone presses Join) and talk to Jitsi (https and wss)."""
     jitsi = video.jitsi_origin()
@@ -92,6 +97,7 @@ def personal_csp() -> str:
         "frame-src": FRAME_SRC + ([jitsi] if jitsi else []),
         "script-src": [jitsi] if jitsi else [],
         "connect-src": [jitsi, "wss://" + video.jitsi_domain()] if jitsi else [],
+        "media-src": DEMO_MEDIA_SRC if demo else [],
     })
 
 _STATIC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static")
@@ -102,8 +108,10 @@ def _asset_version() -> str:
     latest = 0
     try:
         for name in os.listdir(_STATIC):
-            if name.startswith("meeting") and name.endswith((".js", ".css")):
+            if name.startswith(("meeting", "demo")) and name.endswith((".js", ".css")):
                 latest = max(latest, int(os.path.getmtime(os.path.join(_STATIC, name))))
+        for name in os.listdir(os.path.join(_STATIC, "demo")):       # the demo's data files (choreography, narration)
+            latest = max(latest, int(os.path.getmtime(os.path.join(_STATIC, "demo", name))))
     except OSError:
         pass
     return str(latest)
@@ -155,13 +163,15 @@ def human_left(iso: Optional[str], now: Optional[datetime] = None) -> str:
 def render(request: Request, template: str, *, status: int = 200, private: bool = False,
            headers: Optional[dict] = None, **ctx) -> HTMLResponse:
     ctx.setdefault("page_data", js_json({}))
+    ctx.setdefault("demo", None)   # set (demo_service.page_info) for a demo meeting: adds the director bar
     ctx.update(
         request=request, now_iso=datetime.now(timezone.utc).isoformat(), v=_asset_version(), private=private,
         utc_full=utc_full, utc_short=utc_short, utc_hm=utc_hm, human_left=human_left,
     )
     html = templates.get_template(template).render(**ctx)
     headers = {"Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff",
-               "Content-Security-Policy": page_csp(ctx.get("page", ""), private), **(headers or {})}
+               "Content-Security-Policy": page_csp(ctx.get("page", ""), private, {"media-src": DEMO_MEDIA_SRC} if ctx.get("demo") else None),
+               **(headers or {})}
     if "'none'" in headers["Content-Security-Policy"].split("frame-ancestors", 1)[1]:
         headers.setdefault("X-Frame-Options", "DENY")   # old browsers; the Telegram pages must stay frameable
     if private:
@@ -224,7 +234,7 @@ async def _invite(request: Request, db: AsyncSession, slug: str, *, signed_email
     view = await meetings.public_view(db, fractal)
     return render(request, "meeting_invite.html", status=status, page="invite", title=view["name"],
                   m=view, utc_text=utc_full(view["start_at"]), start_hm=utc_hm(view["start_at"]),
-                  signed_email=signed_email, form_error=form_error, form_name=form_name, form_email=form_email)
+                  demo=demo_service.page_info(fractal), signed_email=signed_email, form_error=form_error, form_name=form_name, form_email=form_email)
 
 
 @router.get("/m/{slug}", response_class=HTMLResponse)
@@ -241,6 +251,8 @@ async def signup_form(slug: str, request: Request, db: AsyncSession = Depends(ge
         fractal = await meetings.get_by_slug(db, slug)
     except (meetings.MeetingError, TokenConfigError) as exc:
         return error_page(request, exc, private=False)
+    if meetings.is_demo(fractal):
+        return await _demo_signup(request, db, fractal, name)
     if not meetings_router.signup_limiter.allow(meetings_router.client_ip(request)):
         return await _invite(request, db, slug, form_error="Too many tries. Please wait a few minutes.",
                              form_name=name, form_email=email, status=429)
@@ -258,6 +270,23 @@ async def signup_form(slug: str, request: Request, db: AsyncSession = Depends(ge
     except TokenConfigError as exc:
         return error_page(request, exc, private=False)
     return await _invite(request, db, slug, signed_email=email.strip(), form_name=name)
+
+
+async def _demo_signup(request: Request, db: AsyncSession, fractal, name: str) -> HTMLResponse:
+    """A demo is joined with a name only (the email field, if a form sends one, is ignored and never stored)."""
+    from routers import demo_router
+    slug = fractal.slug
+    if not demo_router.signup_limiter.allow(meetings_router.client_ip(request)):
+        return await _invite(request, db, slug, form_error="Too many tries. Please wait a few minutes.", form_name=name, status=429)
+    try:
+        result = await demo_service.signup_demo(db, fractal, name)
+    except meetings.Invalid:
+        return await _invite(request, db, slug, form_error="That name is too long. Please use a shorter one.",
+                             form_name=name, status=422)
+    except meetings.Conflict:
+        return await _invite(request, db, slug, form_error="This demo already has a player. Start your own demo from the demo page.",
+                             form_name=name, status=409)
+    return RedirectResponse(result.me_path, status_code=303, headers={"Referrer-Policy": "no-referrer"})
 
 
 @router.get("/m/{slug}/event.ics")
@@ -307,7 +336,8 @@ async def personal_page(slug: str, token: str, request: Request, db: AsyncSessio
     video_hint = view["meeting"]["video_provider"] != "none" and not VIDEO_COMING_SOON   # the provider really in use
     return render(request, "meeting_me.html", private=True, page="me", title=view["name"],
                   mv=view, token=token, times=_me_times(view), stop_path=meetings.stop_path(fractal, member.user_id), page_data=js_json({"state": view["ui_state"]}),
-                  headers={"Content-Security-Policy": personal_csp()},
+                  demo=demo_service.page_info(fractal),
+                  headers={"Content-Security-Policy": personal_csp(bool(demo_service.page_info(fractal)))},
                   demo_url=DEMO_URL, video_hint=video_hint, jitsi_domain=video.jitsi_domain(), iframe_allow=embed.IFRAME_ALLOW,
                   iframe_sandbox=embed.IFRAME_SANDBOX, iframe_referrer=embed.IFRAME_REFERRER)
 

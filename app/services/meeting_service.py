@@ -179,6 +179,18 @@ def is_meeting(fractal: Fractal) -> bool:
     return bool((fractal.meta or {}).get("meeting"))
 
 
+def is_demo(fractal: Fractal) -> bool:
+    """A demo meeting (services/demo_service.py): played by one visitor with made-up people, nothing is ever sent."""
+    return bool((fractal.meta or {}).get("demo"))
+
+
+def refuse_demo(fractal: Fractal) -> None:
+    """The email / Telegram sign-up paths do not exist for a demo: the demo page signs people up with a name only."""
+    if is_demo(fractal):
+        raise Conflict("This is a demo: sign up with just your name on the demo page. Nothing is sent by email.",
+                       status=fractal.status)
+
+
 def meeting_config(fractal: Fractal) -> dict:
     """The meeting settings stored in fractal.meta, with defaults for missing keys."""
     meta = fractal.meta or {}
@@ -600,6 +612,7 @@ async def signup_email(db: AsyncSession, fractal: Fractal, email: str, name: Opt
     (verify link + personal link). Signing up again re-sends it when `resend`
     (the router rate-limits that), so a lost mail can be recovered."""
     now = _now(now)
+    refuse_demo(fractal)
     address = normalize_email(email)
     if not address:
         raise Invalid("please enter a valid email address", field="email")
@@ -621,6 +634,7 @@ async def signup_telegram(db: AsyncSession, fractal: Fractal, telegram_id: str, 
     """Sign up a Telegram user (called by the bot's deep link). Adds a verified
     Contact(kind="telegram") and sends the confirmation with the personal link."""
     now = _now(now)
+    refuse_demo(fractal)
     telegram_id = str(telegram_id).strip()
     if not telegram_id.isdigit():
         raise Invalid("telegram_id must be a number", field="telegram_id")
@@ -702,6 +716,7 @@ async def add_email(db: AsyncSession, fractal: Fractal, member: FractalMember, e
     returned (the page still says "we sent a mail", like signup does).
     Returns True when a confirmation mail was sent."""
     now = _now(now)
+    refuse_demo(fractal)
     address = normalize_email(email)
     if not address:
         raise Invalid("please enter a valid email address", field="email")
@@ -1396,6 +1411,12 @@ async def run_schedule(db: AsyncSession, now: Optional[datetime] = None) -> None
             await db.rollback()
     # Last: tell the host script that a Jitsi call is (about to be) needed. Never raises, writes nothing when no call is due.
     await video_wake.refresh(db, now)
+
+
+async def advance(db: AsyncSession, fractal: Fractal, now: Optional[datetime] = None) -> None:
+    """The poller's step for ONE meeting (reminders, check-in opens, start or postpone, opening ends). Idempotent.
+    The demo's time machine (services/demo_service.py) calls this after it has moved the meeting's own schedule."""
+    await _advance(db, fractal, _now(now))
 
 
 async def _advance(db: AsyncSession, fractal: Fractal, now: datetime) -> None:

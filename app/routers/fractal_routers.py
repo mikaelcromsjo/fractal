@@ -59,6 +59,7 @@ from services.fractal_service import (
     get_full_fractal_tree,
     exit_active_fractal,
     MeetingManagedError,
+    ProposalsLocked,
     refuse_if_meeting_id,
 )
 
@@ -652,15 +653,18 @@ async def create_proposal_endpoint(
     payload: CreateProposalRequest, 
     db: AsyncSession = Depends(get_db)
 ):
-    proposal = await create_proposal(
-        db,
-        payload.fractal_id,
-        payload.group_id,
-        payload.round_id,
-        payload.title,
-        payload.body,
-        payload.creator_user_id
-    )
+    try:
+        proposal = await create_proposal(
+            db,
+            payload.fractal_id,
+            payload.group_id,
+            payload.round_id,
+            payload.title,
+            payload.body,
+            payload.creator_user_id
+        )
+    except ProposalsLocked as exc:
+        raise HTTPException(status_code=409, detail={"code": "proposals_locked", "message": str(exc)})
     return JSONResponse(content={"ok": True, "proposal": orm_to_dict(proposal)})
 
 @router.post("/create_comment")

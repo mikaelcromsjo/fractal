@@ -25,6 +25,7 @@ services:
       - TEST_DATABASE_URL=postgresql+asyncpg://fractal_user:fractal_pass@db:5432/test_fractal_db
       - APP_SECRET=dev-secret-not-for-prod
       - JITSI_WAKE_FILE=/dbdata/jitsi_wanted.json
+      - DEMO_START_PER_HOUR=1000   # dev only: the simulation starts many demos from one address
       # dummy values so the dev pages show the Jitsi option; meet.dev.invalid never resolves, so the room is never "ready"
       - JITSI_DOMAIN=meet.dev.invalid
       - JITSI_APP_ID=fractal

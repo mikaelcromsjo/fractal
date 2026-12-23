@@ -7,11 +7,11 @@ access log prints the request path, so a filter on that logger blanks the token 
 import logging
 import re
 
-_TOKEN_PATH = re.compile(r"(/(?:me|host|verify|stop)/)[A-Za-z0-9._~-]{12,}")
+_TOKEN_PATH = re.compile(r"(/(?:me|host|verify|stop)/)[A-Za-z0-9._~-]{12,}|(/api/v1/demo/[A-Za-z0-9_-]{4,40}/)[A-Za-z0-9._~-]{12,}")
 
 
 def redact(text: str) -> str:
-    return _TOKEN_PATH.sub(r"\1<token>", text)
+    return _TOKEN_PATH.sub(lambda m: (m.group(1) or m.group(2)) + "<token>", text)
 
 
 class RedactTokens(logging.Filter):

@@ -1,0 +1,42 @@
+<%inherit file="meeting_base.html"/>
+<%doc>
+  /demo: choose a version and start. Works without JavaScript: the buttons are a plain form POST to /demo/start.
+  Context: video_available (the Jitsi option exists on this server), start_error (text or None).
+</%doc>
+<link rel="stylesheet" href="/static/demo.css?v=${v}">
+<span class="status good">Demo</span>
+<h1>Try a Fractal Circle meeting</h1>
+<p class="lead">Play a whole meeting in about ten minutes. You are the only real person here. Everyone else is made up, and they join your small Circle, write ideas and comment, just like real people would.</p>
+
+<div class="card">
+  <h2>What will happen</h2>
+  <ol class="steps">
+    <li>You get an invitation and sign up with just your name.</li>
+    <li>We skip ahead in time to the hour before the meeting, and you check in.</li>
+    <li>You meet your Circle, write one idea, and read and rate the others.</li>
+    <li>At half time you pick the 3 people you trust most.</li>
+    <li>The most trusted people and the best ideas move on to the last Circle. Then you see the result.</li>
+  </ol>
+  <p class="small" style="margin:0">A guide at the bottom of the screen tells you what to do at each step. No email is needed and nothing is sent to anyone. The demo is deleted after a day.</p>
+</div>
+
+% if start_error:
+<p class="error" role="alert">${start_error}</p>
+% endif
+
+<form method="post" action="/demo/start" class="dm-choices">
+  <div class="card accent dm-choice">
+    <h2>Standard</h2>
+    <p class="small" style="margin:0">Just the meeting. The simplest way to try it.</p>
+    <button class="btn btn-primary" type="submit" name="version" value="standard">Start the standard demo</button>
+  </div>
+% if video_available:
+  <div class="card dm-choice">
+    <h2>With a video call</h2>
+    <p class="small" style="margin:0">The same meeting, plus a make-believe video call with your Circle. Nobody can really see or hear you.</p>
+    <button class="btn" type="submit" name="version" value="video">Start the demo with video</button>
+  </div>
+% endif
+</form>
+
+<p class="small center">Want a real meeting for your own group? <a href="/m/new">Set one up</a>.</p>

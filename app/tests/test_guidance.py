@@ -33,7 +33,9 @@ CASES = [
     ("opening video running",      S(fractal_status="opening", in_circle=False, round_status=None), "opening", None, None, False),
     ("started, circle not made",   S(in_circle=False, round_status=None), "none", None, None, False),
     ("round 1, no idea yet",       S(has_proposal=False), "write_idea", "write", None, True),
-    ("round 1 half 2, no idea",    S(has_proposal=False, round_status="vote", rate_total=7, rated=0), "rate", "rate", "0 of 7", True),
+    # changed with the demo work: in the second half, picking the 3 people comes BEFORE rating (it was "rate" first)
+    ("round 1 half 2, no idea",    S(has_proposal=False, round_status="vote", rate_total=7, rated=0), "pick_reps", "reps", "0 of 3 picked", True),
+    ("half 2, picked, rating left", S(round_status="vote", rate_total=7, rated=2, rep_picks=3), "rate", "rate", "2 of 7", True),
     ("idea in, nothing to rate",   S(rate_total=0), "wait_more", "reload", None, True),
     ("rating 4 of 7",              S(rated=4, rate_total=7), "rate", "rate", "4 of 7", True),
     ("rating 0 of 7",              S(rated=0, rate_total=7), "rate", "rate", "0 of 7", True),
@@ -48,6 +50,10 @@ CASES = [
     ("promoted, fresh (carried idea)", S(level=1, has_proposal=True, rated=0, rate_total=6), "promoted", "rate", "0 of 6", True),
     ("promoted, rating",           S(level=1, rated=2, rate_total=6), "rate", "rate", "2 of 6", True),
     ("promoted, no idea needed",   S(level=2, has_proposal=False, rated=3, rate_total=3, round_status="vote", rep_picks=3), "done", None, None, True),
+    ("last Circle, fresh",         S(level=1, last_circle=True, has_proposal=False, rated=0, rate_total=6), "final", "rate", "0 of 6", True),
+    ("last Circle, all rated",     S(level=1, last_circle=True, rated=6, rate_total=6), "final", "reload", "6 of 6", True),
+    ("last Circle, half time",     S(level=1, last_circle=True, round_status="vote", rated=6, rate_total=6), "final", "reps", "0 of 3 picked", True),
+    ("last Circle, nothing to rate", S(level=1, last_circle=True, rate_total=0), "final", "reload", None, True),
     ("meeting over",               S(fractal_status="closed", round_status="closed"), "over", "result", None, False),
     ("meeting over, never in a Circle", S(fractal_status="closed", in_circle=False, round_status=None), "over", "result", None, False),
 ]
@@ -80,6 +86,21 @@ def test_one_sentence_per_step_and_plain_words():
         text = guide(state, NOW)["text"]
         for jargon in ("Gold", "Silver", "Bronze", "HAVE to", "EVERY", "medal"):
             assert jargon not in text, (name, text)
+
+
+def test_last_circle_says_information_only_and_never_offers_writing():
+    for state in (S(level=1, last_circle=True, rated=0, rate_total=6), S(level=1, last_circle=True, rated=6, rate_total=6),
+                  S(level=1, last_circle=True, round_status="vote", rate_total=6)):
+        answer = guide(state, NOW)
+        assert answer["step"] == "final"
+        assert "last Circle" in answer["text"] and "nobody writes new ideas" in answer["text"]
+        assert "Voting and comments go on until the most trusted people and the best ideas are collected" in answer["text"]
+        assert (answer["button"] or {}).get("action") != "write"
+
+
+def test_a_later_round_with_several_circles_is_not_the_last_circle():
+    assert guide(S(level=1, last_circle=False, has_proposal=False, rated=0, rate_total=6), NOW)["step"] == "promoted"
+    assert guide(S(level=0, last_circle=True), NOW)["step"] != "final"       # a first round is never "the last Circle"
 
 
 def test_rating_text_says_what_happens_if_you_skip():
@@ -247,7 +268,9 @@ async def test_promotion_and_the_end_of_the_meeting(db):
     chosen = list(gold_by_group.values())
     state = await guidance.load_state(db, chosen[0], f.id)
     assert state.level == 1 and state.round_status == "open"
-    assert guide(state, NOW)["step"] == "promoted"
+    # (changed with the demo work) two Circles made ONE Circle at level 1: that is the LAST Circle, information only
+    assert state.last_circle is True
+    assert guide(state, NOW)["step"] == "final"
 
     top = (await db.execute(select(Group).where(Group.fractal_id == f.id, Group.level == 1))).scalars().one()
     promoted_ids = set(await circle_users(db, top))

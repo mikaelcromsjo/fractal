@@ -1,0 +1,74 @@
+{
+ "_": [
+   "Who does what in one loop of the demo call, in seconds. Edit freely: the puppets are only for fun.",
+   "loop: how long one round is. Everyone starts it at rest (smiling), and every part must end before the loop does, so the seam is invisible.",
+   "seats: one list of events per seat; person number n in the call plays seat n (and seat n - 6 when a Circle has more than 6 others).",
+   "event: [from, to, kind, mood]. kind 'talk' = the mouth moves (no sound at all) while the mood gesture runs; 'react' = quiet. Events of a seat must not overlap.",
+   "moods: smile, wave, point, open, feel, pray (these can run while talking); think, laugh (quiet only); '' = plain face.",
+   "Rule of the script: usually one person talks; at 12.6-14.4 s and 19.0-20.2 s two do; everybody laughs together at about 21-23 s."
+ ],
+ "loop": 24,
+ "seats": [
+  [
+   [0, 1.0, "react", "smile"],
+   [1.2, 4.8, "talk", "open"],
+   [5.3, 7.0, "react", "feel"],
+   [9.2, 10.8, "react", "open"],
+   [11.8, 13.4, "react", "point"],
+   [15.6, 17.2, "react", "think"],
+   [17.6, 20.2, "talk", "point"],
+   [20.8, 23.0, "react", "laugh"],
+   [23.2, 24, "react", "smile"]
+  ],
+  [
+   [0, 1.0, "react", "smile"],
+   [1.5, 3.5, "react", "think"],
+   [5.0, 8.4, "talk", "point"],
+   [11.4, 13.0, "react", "open"],
+   [15.6, 17.0, "react", "wave"],
+   [17.8, 19.4, "react", "open"],
+   [21.0, 23.0, "react", "laugh"],
+   [23.2, 24, "react", "smile"]
+  ],
+  [
+   [0, 1.0, "react", "smile"],
+   [5.4, 7.2, "react", "laugh"],
+   [8.8, 11.6, "talk", "feel"],
+   [15.8, 17.4, "react", "feel"],
+   [19.0, 20.6, "talk", "open"],
+   [20.9, 22.9, "react", "laugh"],
+   [23.2, 24, "react", "smile"]
+  ],
+  [
+   [0, 1.0, "react", "smile"],
+   [2.0, 3.8, "react", "laugh"],
+   [5.6, 7.8, "react", "think"],
+   [9.4, 11.0, "react", "feel"],
+   [11.2, 14.4, "talk", "open"],
+   [14.8, 16.4, "react", "point"],
+   [18.0, 19.6, "react", "wave"],
+   [21.1, 23.1, "react", "laugh"],
+   [23.2, 24, "react", "smile"]
+  ],
+  [
+   [0, 1.0, "react", "smile"],
+   [3.0, 4.6, "react", "wave"],
+   [6.0, 7.5, "react", "point"],
+   [9.0, 10.8, "react", "laugh"],
+   [12.6, 15.0, "talk", "wave"],
+   [18.2, 19.8, "react", "feel"],
+   [20.8, 22.8, "react", "laugh"],
+   [23.2, 24, "react", "smile"]
+  ],
+  [
+   [0, 1.0, "react", "smile"],
+   [2.6, 4.2, "react", "open"],
+   [6.8, 8.2, "react", "wave"],
+   [9.6, 11.4, "react", "think"],
+   [12.0, 13.8, "react", "laugh"],
+   [15.4, 17.6, "talk", "point"],
+   [21.0, 23.0, "react", "laugh"],
+   [23.2, 24, "react", "smile"]
+  ]
+ ]
+}

@@ -33,6 +33,10 @@ Old-style Fractals (created before the meeting flow, or by the old Telegram form
 
 The poller (`services/fractal_service.check_fractals`, every 60 s, started by `main.py`) does all the timing. Every step is idempotent: a restart, `--reload` or two runs at once never send a message twice.
 
+## Try it: the demo
+
+Open `/demo` on the site in any browser, on a phone too, and press **Start the standard demo** (or **Start the demo with video**). You play a whole meeting alone with made-up people, in about ten minutes; a guide at the bottom of the screen says what to do. **On a phone:** type or scan the address in the phone's browser, no app and no account are needed; turn the sound on to hear the puppet's welcome (the words are also shown as captions, so a muted phone works too). Nothing is sent to anyone and the demo is deleted after a day. Developer notes: `DEPLOY-meetings.md`, section 11.
+
 ## Stack
 
 FastAPI · PostgreSQL · aiogram (Telegram bot) · vanilla JS + Mako templates · plain SMTP for email · self-hosted Jitsi (optional)
