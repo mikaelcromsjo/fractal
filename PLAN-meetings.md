@@ -506,5 +506,16 @@ everybody is heard. Ready? Let's meet your Circle!"
 ## Status (demo)
 | Phase | What | Status |
 |---|---|---|
-| 6 | Demo engine, director, content, script | running |
-| 7 | Puppet opening + FAKE call screen + polish | not started |
+| 6 | Demo engine, director, content, script | DONE 2026-12-23, verified by orchestrator (619 passed + 1 old error, simulate_demo 435 checks OK both versions; snapshot phase6-demo) |
+| 7 | Puppet opening + FAKE call screen + polish | running |
+
+### Notes from Phase 6 (for the Phase 7 agent)
+- Fake call: route `GET /demo/{slug}/call/{token}` = `demo_call_page` in `routers/demo_router.py`; template `app/templates/demo_call.html`
+  (stub now); data `demo_service.call_info(db, fractal, member)` -> {you, people[{name,bio}], circle_number}; button `#demo-call-link`
+  in `meeting_me.html` (inside `#video-slot`) and `#demo-bar-call` in the director bar. Video demos have provider "none" on purpose.
+- Opening: browser hook `window.FMDemo.renderOpening(box, opening, done)` in `static/demo_director.js` (overlay `#demo-opening`);
+  server data `demo_service._opening(fractal)` via `director_state()["opening"]` = {title, text, captions, version}.
+- Demo content: `app/demo/content.py`. Step engine: `services/demo_service.py`. Simulation: `scripts/simulate_demo.py` (needs
+  DEMO_START_PER_HOUR=1000, set in docker-compose.dev.yml). Run ONE pytest/simulation at a time (shared test DB `fractal_pytest`).
+- Real-meeting behaviour changes in Phase 6: proposals refused server-side after half time for new-flow meetings; guidance `final`
+  step for the last Circle; pick-reps comes before rating in the second half.
