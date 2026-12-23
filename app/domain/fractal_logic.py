@@ -20,19 +20,25 @@ def divide_into_groups(user_ids: List[int], group_size: int) -> List[List[int]]:
 
     random.shuffle(user_ids)
 
-    n = len(user_ids)
-    num_groups = max(1, math.ceil(n / group_size))
-    base_size = n // num_groups
-    extra = n % num_groups  # first 'extra' groups get 1 more member
-
     groups = []
     idx = 0
-    for i in range(num_groups):
-        size = base_size + (1 if i < extra else 0)
+    for size in group_sizes(len(user_ids), group_size):
         groups.append(user_ids[idx: idx + size])
         idx += size
 
     return groups
+
+
+def group_sizes(n: int, group_size: int) -> List[int]:
+    """How many people go in each Circle when n people are split as evenly as
+    possible into Circles of at most `group_size` (the first Circles get the
+    extra person). divide_into_groups uses this, so a projection made with it
+    matches what really happens."""
+    if n <= 0:
+        return []
+    num_groups = max(1, math.ceil(n / group_size))
+    base_size, extra = divmod(n, num_groups)
+    return [base_size + (1 if i < extra else 0) for i in range(num_groups)]
 
 
 MIN_CIRCLE_DEFAULT = 6
@@ -75,6 +81,43 @@ def plan_promotion(medals_per_circle: List[List[int]], group_size: int,
             going.append(m[rank])
             rank_sent = rank + 1
     return [going], rank_sent
+
+
+MAX_PLANNED_PEOPLE = 100000
+
+
+def plan_rounds(head_count: int, group_size: int, min_circle: int = MIN_CIRCLE_DEFAULT) -> List[dict]:
+    """Project how a meeting plays out, before it happens (pure; used by the host form).
+
+    Follows the same rules as the real thing: the people are split into Circles
+    (group_sizes); with two or more Circles each sends its gold up and the golds
+    form the next level, and when the golds alone would be fewer than the minimum
+    final Circle (plan_promotion's threshold), silvers and then bronzes are added,
+    at most three people per Circle, and that last level is one Circle. One Circle
+    means the meeting ends.
+
+    Returns one dict per round: {"round": 1.., "people": n, "circles": c,
+    "sizes": [..]}. 0 or 1 people give a single round of one Circle (nothing to sort).
+    """
+    head_count = int(head_count)
+    group_size = int(group_size)
+    if head_count < 0 or head_count > MAX_PLANNED_PEOPLE:
+        raise ValueError("head_count out of range")
+    if group_size < 2:
+        raise ValueError("group_size must be at least 2")
+    threshold = max(2, min(int(min_circle), group_size))
+    rounds = []
+    people = max(head_count, 1)
+    while True:
+        sizes = group_sizes(people, group_size)
+        rounds.append({"round": len(rounds) + 1, "people": people, "circles": len(sizes), "sizes": sizes})
+        if len(sizes) < 2:
+            return rounds
+        circles = len(sizes)
+        if circles >= threshold:
+            people = circles  # the golds
+        else:
+            people = min(threshold, 3 * circles)  # golds topped up with silvers, bronzes
 
 
 def get_round_index(fractal, now=None):

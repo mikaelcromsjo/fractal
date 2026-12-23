@@ -4,7 +4,9 @@ from typing import List, Optional, Dict
 from datetime import datetime, timezone
 from config.settings import settings
 from fastapi.websockets import WebSocketState
-from sqlalchemy.ext.asyncio import AsyncSession
+from contextlib import asynccontextmanager
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from states import connected_clients
 from datetime import datetime, timedelta
 import asyncio
@@ -27,6 +29,7 @@ from repositories.fractal_repos import (
     create_fractal_repo,
     add_fractal_member_repo,
     get_active_fractal_members_repo,
+    get_confirmed_fractal_members_repo,
     create_round_repo,
     create_group_repo,
     add_group_member_repo,
@@ -136,16 +139,69 @@ async def create_user(db: AsyncSession, user_info: Dict):
     return await create_user_repo(db, user_info)
 
 
+class MeetingManagedError(ValueError):
+    """The fractal is a new-flow meeting (meta["meeting"]): people join it through the invite
+    page (sign-up and check-in), the host runs it from the host page and the poller moves it on.
+    The old unauthenticated routes (join, start, close, promote) refuse it with this error.
+    `invite_path` is the page to send people to ("/m/<slug>")."""
+
+    def __init__(self, message: str, invite_path: Optional[str] = None):
+        super().__init__(message)
+        self.invite_path = invite_path
+
+
+def is_meeting_fractal(fractal) -> bool:
+    return bool(fractal is not None and (fractal.meta or {}).get("meeting"))
+
+
+def refuse_if_meeting(fractal, action: str = "join") -> None:
+    """Raise MeetingManagedError for a new-flow meeting (see above); no-op for old fractals."""
+    if not is_meeting_fractal(fractal):
+        return
+    path = f"/m/{fractal.slug}" if getattr(fractal, "slug", None) else None
+    if action == "join":
+        raise MeetingManagedError(
+            "This meeting uses sign-up and check-in. Please sign up on its invite page"
+            + (f": {path}" if path else "."), path)
+    raise MeetingManagedError(
+        "This meeting is run by its host and the schedule. It cannot be started, closed or moved on from here.",
+        path)
+
+
+async def refuse_if_meeting_id(db: AsyncSession, fractal_id, action: str = "run") -> None:
+    """Same as refuse_if_meeting, looking the fractal up first (unknown ids are left to the caller)."""
+    try:
+        fractal = await get_fractal_repo(db, int(fractal_id))
+    except (TypeError, ValueError):
+        return
+    refuse_if_meeting(fractal, action)
+
+
 async def join_fractal(db: AsyncSession, user_info: Dict, fractal_id: int):
     """
     Service: Join user to fractal with business validation.
     Raises ValueError for business rule violations.
+
+    New-flow meetings (meta["meeting"]) cannot be joined here: that would skip sign-up and
+    check-in. Someone who is already a member of one may still open it (it becomes their
+    active fractal, like "Open my Circle" needs); everyone else gets MeetingManagedError.
     """
     # 1. Get fractal via REPO
     fractal = await get_fractal_repo(db, fractal_id)
     if not fractal:
         raise ValueError("Fractal not found")
-    
+
+    if is_meeting_fractal(fractal):
+        member_user = None
+        if user_info.get("telegram_id"):
+            member_user = await get_user_by_telegram_id(db, user_info["telegram_id"])
+        if member_user is not None:
+            membership = await get_fractal_member_repo(db, fractal_id, member_user.id)
+            if membership is not None and membership.left_at is None:
+                await set_active_fractal_repo(db, member_user.id, fractal_id)
+                raise ValueError("User is already a member of this fractal")
+        refuse_if_meeting(fractal, "join")
+
     if fractal.status != "waiting":
         raise ValueError(f"Fractal is not open for joining (status: {fractal.status})")
     
@@ -175,12 +231,25 @@ async def join_fractal(db: AsyncSession, user_info: Dict, fractal_id: int):
 
     return user
 
-async def start_fractal(db: AsyncSession, fractal_id: int):
+async def start_fractal(
+    db: AsyncSession,
+    fractal_id: int,
+    members: Optional[List] = None,
+    now: Optional[datetime] = None,
+    legacy_notify: bool = True,
+):
     """
     Mark fractal active and start first round.
+
+    members: the FractalMember rows to sort into Circles. Without it, the confirmed
+    members are used (for fractals made before check-in existed that is everyone).
+    now: start time of the round (tests); default is the real clock.
+    legacy_notify: send the old "has started" Telegram/web messages. The meeting
+    flow passes False and sends its own `started` message (services/meeting_service).
     """
-    members = await get_active_fractal_members_repo(db, fractal_id)
-    round_0 = await start_round(db, fractal_id, level=0, members=members)
+    if members is None:
+        members = await get_confirmed_fractal_members_repo(db, fractal_id)
+    round_0 = await start_round(db, fractal_id, level=0, members=members, now=now)
     fractal = await get_fractal_repo(db, fractal_id)
     # 1️⃣ Notify all members that the fractal/round has started
     print ("🚀 Your fractal has started!")
@@ -199,15 +268,22 @@ async def start_fractal(db: AsyncSession, fractal_id: int):
         print(f"Group {g.id} members: {member_ids}")
 
     # Add member/group stats to message
-        text = f"🚀 Fractal '{fractal.name}' has started!\n\n"
+    RATING_NOTE = ("Rate the other ideas and comments as you go: the progress is shown at the top of the app. "
+                   "If you skip one, it just gets no rating from you. The round still ends on time.")
+    text = (
+        f"🚀 Fractal '{fractal.name}' has started!\n\n"
         f"👥 The fractal has {total_members} members in {len(groups)} groups\n\n"
-        f"💬 You can chat with your group members in this private telegram chat.'\n\n"
-        f"📝 You you can write and vote on proposals in the Fractal Fractal App!\n\n"
-        f"⭐ Please note that you HAVE to vote on EVERY proposal and comment to continue!"
+        f"💬 You can chat with your group members in this private telegram chat.\n\n"
+        f"📝 You can write and vote on proposals in the Fractal App!\n\n"
+        f"⭐ {RATING_NOTE}"
+    )
 
-    await send_button_to_fractal_members(db, text, "Fractal App", fractal_id)
-    text = f"🚀 Fractal '{html_escape(fractal.name or '')}' has started!<p>👥 The fractal has {total_members} members in {len(groups)} groups<p>💬 You can chat with your group members in the Fractal Circle Bot private chat. Try writing 'Hi!'<p>📝 You can write and vote on proposals here in the Fractal Fractal App!<p>⭐ Please note that you HAVE to vote on EVERY proposal and comment to continue!"
-    await send_message_to_fractal_web_app_members(db, fractal_id, text, "start")
+    if legacy_notify:
+        await send_button_to_fractal_members(db, text, "Fractal App", fractal_id)
+        text = (f"🚀 Fractal '{html_escape(fractal.name or '')}' has started!<p>👥 The fractal has {total_members} members in {len(groups)} groups"
+                f"<p>💬 You can chat with your group members in the Fractal Circle Bot private chat. Try writing 'Hi!'"
+                f"<p>📝 You can write and vote on proposals here in the Fractal App!<p>⭐ {RATING_NOTE}")
+        await send_message_to_fractal_web_app_members(db, fractal_id, text, "start")
     await open_fractal_repo(db, fractal_id)
     return round_0
 
@@ -343,12 +419,13 @@ async def send_button_to_fractal_members(db, text, button, fractal_id, data=0):
 # Round / Group Workflow
 # ----------------------------
 
-async def start_round(db: AsyncSession, fractal_id: int, level: int, members: List):
+async def start_round(db: AsyncSession, fractal_id: int, level: int, members: List,
+                      now: Optional[datetime] = None):
     """
     Create a round and divide users into groups.
     """
 #    print("starting round")
-    round_obj = await create_round_repo(db, fractal_id, level)
+    round_obj = await create_round_repo(db, fractal_id, level, started_at=now)
 
     user_ids = [m.user_id for m in members]
 #    group_size = 8  # Could come from fractal settings
@@ -480,7 +557,7 @@ async def calculate_comment_scores(db, group_id: int, round_obj):
 
 # ===================== ROUND CLOSURE ===========================
 
-async def close_last_round(db: AsyncSession, fractal_id: int):
+async def close_last_round(db: AsyncSession, fractal_id: int, now: Optional[datetime] = None):
     """
     Close a round: mark it closed and calculate totals for proposals and comments.
     Saves scores per level as lists in JSONB.
@@ -504,7 +581,7 @@ async def close_last_round(db: AsyncSession, fractal_id: int):
     await save_round_tree_repo(db, round_obj)
 
     # Step 3: Promote to next round
-    new_round = await promote_to_next_round(db, round_obj.id, round_obj.fractal_id)
+    new_round = await promote_to_next_round(db, round_obj.id, round_obj.fractal_id, now=now)
     if new_round:
         next_groups = await get_groups_for_round(db, new_round.id)
         text = "🚀 The Next Round has started! ℹ️ You have been selected to represent your Circle!"
@@ -526,7 +603,7 @@ async def close_last_round(db: AsyncSession, fractal_id: int):
 # Promote to Next Round
 # ----------------------------
 
-async def promote_to_next_round(db: AsyncSession, prev_round_id: int, fractal_id: int):
+async def promote_to_next_round(db: AsyncSession, prev_round_id: int, fractal_id: int, now: Optional[datetime] = None):
     """
     Start the next round. Each Circle's gold goes up (topped up with silvers
     and bronzes when the next level would be too small a final Circle - see
@@ -569,7 +646,7 @@ async def promote_to_next_round(db: AsyncSession, prev_round_id: int, fractal_id
     # Step 4: Create the new round and its Circles
     prev_round_obj = await get_round_repo(db, prev_round_id)
     next_level = prev_round_obj.level + 1
-    new_round = await create_round_repo(db, fractal_id, next_level)
+    new_round = await create_round_repo(db, fractal_id, next_level, started_at=now)
     print(f"   🆕 New Rep Circle round #{new_round.id} (level {next_level})")
 
     rep_to_new_group = {}
@@ -1108,34 +1185,65 @@ async def poll_worker(async_session_maker, poll_interval: int = 60):
 
 # ----------------- MAIN CHECK -----------------
 
-async def check_fractals(db: AsyncSession):
+POLLER_LOCK = (7101, 1)   # advisory lock key: one poller tick at a time, across processes
+
+
+@asynccontextmanager
+async def poller_lock(db: AsyncSession):
+    """Yields True when this caller may run a poller tick, False when another poller (a second process, an old
+    container that is still shutting down, a manual run) is in the middle of one. A Postgres advisory lock on a
+    connection of its own, so it survives the commits inside the tick and is released when the tick ends, when
+    the connection drops, or when the process dies. Without it, two pollers at the same instant both saw
+    "time to start" and made the Circles twice (found by scripts/simulate_full.py). A session that is not bound
+    to an engine (a test or dry run that joined one connection) cannot take a second connection: no lock."""
+    engine = getattr(db, "bind", None)
+    if not isinstance(engine, AsyncEngine):
+        yield True
+        return
+    async with engine.connect() as lock_conn:
+        got = bool((await lock_conn.execute(text("SELECT pg_try_advisory_lock(:a, :b)"),
+                                            {"a": POLLER_LOCK[0], "b": POLLER_LOCK[1]})).scalar())
+        try:
+            yield got
+        finally:
+            try:
+                if got:
+                    await lock_conn.execute(text("SELECT pg_advisory_unlock(:a, :b)"), {"a": POLLER_LOCK[0], "b": POLLER_LOCK[1]})
+                await lock_conn.rollback()
+            except Exception:
+                await lock_conn.invalidate()   # never hand a connection that may still hold the lock back to the pool
+
+
+async def check_fractals(db: AsyncSession, now: Optional[datetime] = None):
+    """One poller tick: see _check_fractals. Only one tick runs at a time; a second poller skips this minute."""
+    async with poller_lock(db) as got:
+        if not got:
+            print("⏭️ Another poller is working on this tick: skipping")
+            return
+        await _check_fractals(db, now)
+
+
+async def _check_fractals(db: AsyncSession, now: Optional[datetime] = None):
     """
-    1. Starts waiting fractals whose start_date <= now.
+    1. Meetings (waiting / checkin fractals): reminders, check-in, start or postpone,
+       see services/meeting_service.run_schedule. Older fractals simply start when
+       start_date <= now.
     2. Checks OPEN/VOTE ROUNDS for half/close times + force-closes overdue.
     Respects status changes (e.g., "vote" after half-way).
+
+    now: injectable clock for tests. Every step is idempotent, so a second run (or a
+    restart, or --reload) at the same time changes nothing.
     """
-    now = datetime.now(timezone.utc)
+    now = now or datetime.now(timezone.utc)
     print(f"\n{'='*60}")
     print(f"🕓 [Poll @ {now.isoformat()}] Checking fractals...")
     print(f"{'='*60}")
     
     try:
-        # 1. Start waiting fractals
-        print(f"   [STEP 1] Fetching waiting fractals...")
-        waiting_fractals = await get_waiting_fractals_repo(db, now)
-        print(f"   ✓ Found {len(waiting_fractals)} waiting fractals")
-        
-        for fractal in waiting_fractals:
-            print(f"     → id={fractal.id}, name='{fractal.name}', start={fractal.start_date}")
-            if fractal.start_date <= now:
-                print(f"     🚀 STARTING fractal {fractal.id}")
-                try:
-                    await start_fractal(db, fractal.id)
-                    print(f"     ✅ Started successfully")
-                except Exception as e:
-                    print(f"     ❌ Error starting: {e}")
-                    import traceback
-                    traceback.print_exc()
+        # 1. Meetings: reminders, check-in, start / postpone
+        print(f"   [STEP 1] Meeting schedule...")
+        from services import meeting_service  # late import: meeting_service imports this module
+        await meeting_service.run_schedule(db, now)
 
         # 2. Check rounds
         print(f"\n   [STEP 2] Fetching open/vote rounds...")
@@ -1181,16 +1289,14 @@ async def check_fractals(db: AsyncSession):
                         continue
                     late_mins = (now - close_time).total_seconds() / 60
                     print(f"        🔴 CLOSING ({late_mins:.1f}min after end) - close_last_round")
-                    await close_last_round(db, fractal.id)
+                    await close_last_round(db, fractal.id, now=now)
                     continue
 
-                # PRIORITY 2: Half-way (5min window, ONLY "open")
-                half_window_start = half_way_time
-                half_window_end = half_way_time + timedelta(minutes=5)
-                if (round_obj.status == "open" and
-                    half_window_start <= now <= half_window_end):
-                    mins_in = (now - half_window_start).total_seconds() / 60
-                    print(f"        🟡 HALFWAY ({mins_in:.1f}min in) - round_half_way_service")
+                # PRIORITY 2: Half-way. State-based: an "open" round past its half-way
+                # point goes to "vote" (once; also after downtime). Close was handled above.
+                if round_obj.status == "open" and now >= half_way_time:
+                    mins_in = (now - half_way_time).total_seconds() / 60
+                    print(f"        🟡 HALFWAY ({mins_in:.1f}min past) - round_half_way_service")
                     await round_half_way_service(db, fractal.id)  # → sets "vote"
                     await db.refresh(round_obj)
                     continue
@@ -1287,7 +1393,7 @@ async def rep_vote_card(db: AsyncSession, user_id: int, group_id: int, fractal_i
 
         html = [
             "<div class='proposal-card rep-vote-card'>",
-            "<div class='instructions'>Group Representatives 🥇 🥈 🥉</div>",
+            "<div class='instructions'>People chosen to speak for this Circle: 1st choice 🥇, 2nd 🥈, 3rd 🥉</div>",
         ]
 
         for rank, user_id in reps.items():
@@ -1314,7 +1420,7 @@ async def rep_vote_card(db: AsyncSession, user_id: int, group_id: int, fractal_i
 
         html = [
             "<div class='proposal-card rep-vote-card'>",
-            "<div class='instructions'>Group Representative: 🥇 🥈 🥉</div>",
+            "<div class='instructions'>Pick 3 people who speak for you: tap your 1st choice 🥇, then your 2nd 🥈, then your 3rd 🥉</div>",
         ]
 
         for m in members:

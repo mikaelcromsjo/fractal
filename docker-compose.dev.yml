@@ -1,0 +1,48 @@
+# Dev stack for working on the meeting flow. Isolated from the live stack:
+# own project name, own database volume, no fixed container names,
+# app on 127.0.0.1:8031 only, dummy bot token.
+#
+#   docker compose -f docker-compose.dev.yml -p fractal-dev up -d --build
+#   docker compose -f docker-compose.dev.yml -p fractal-dev exec app python -m pytest -o anyio_backend=asyncio -q
+#   docker compose -f docker-compose.dev.yml -p fractal-dev down      # keeps the DB volume
+name: fractal-dev
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:8031:8030"
+    volumes:
+      - ./app:/app
+      - ./scripts:/app/scripts
+    environment:
+      - PYTHONPATH=/app
+      - ENV=development
+      - BOT_TOKEN=000000:dev
+      - DATABASE_URL=postgresql+asyncpg://fractal_user:fractal_pass@db:5432/test_fractal_db
+      - TEST_DATABASE_URL=postgresql+asyncpg://fractal_user:fractal_pass@db:5432/test_fractal_db
+      - APP_SECRET=dev-secret-not-for-prod
+      - JITSI_WAKE_FILE=/dbdata/jitsi_wanted.json
+      # dummy values so the dev pages show the Jitsi option; meet.dev.invalid never resolves, so the room is never "ready"
+      - JITSI_DOMAIN=meet.dev.invalid
+      - JITSI_APP_ID=fractal
+      - JITSI_JWT_SECRET=dev-dummy-not-the-real-secret
+    tmpfs:
+      - /dbdata        # throw-away stand-in for the live ./data mount (holds the Jitsi wake file)
+    depends_on:
+      - db
+    command: uvicorn main:app --host 0.0.0.0 --port 8030 --reload
+
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: fractal_user
+      POSTGRES_PASSWORD: fractal_pass
+      POSTGRES_DB: test_fractal_db
+    volumes:
+      - dev_db_data:/var/lib/postgresql/data
+
+volumes:
+  dev_db_data:

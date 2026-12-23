@@ -1,0 +1,22 @@
+<%inherit file="meeting_base.html"/>
+<div class="card center">
+% if stopped:
+  <h1>${'No more emails' if just_changed else 'Emails are stopped'}</h1>
+  <p class="lead">We will not send you any more email about "${meeting_name}".</p>
+  <p class="small">Messages in Telegram, and your personal page, work as before. Changed your mind?</p>
+  <form method="post" action="${stop_path}/resume">
+    <button class="btn" type="submit">Send me emails again</button>
+  </form>
+% else:
+  <h1>${'Emails are back on' if just_changed else 'Stop emails for this meeting?'}</h1>
+% if just_changed:
+  <p class="lead">You will get emails about "${meeting_name}" again.</p>
+% else:
+  <p class="lead">You will not get any more email about "${meeting_name}": no reminders and no check-in message.</p>
+  <p class="small">Only emails about this one meeting stop. Nothing else changes.</p>
+  <form method="post" action="${stop_path}">
+    <button class="btn btn-primary" type="submit">Yes, stop the emails</button>
+  </form>
+% endif
+% endif
+</div>

@@ -1,0 +1,82 @@
+<%inherit file="meeting_base.html"/>
+<%def name="scripts()">
+<script type="application/json" id="page-data">${page_data | n}</script>
+<script src="/static/meeting_invite.js?v=${v}"></script>
+</%def>
+<%
+    status = m['status']
+    labels = {'waiting': 'Open for sign-up', 'checkin': 'Check-in is open', 'postponed': 'Postponed',
+              'opening': 'Started', 'open': 'Started', 'closed': 'Finished', 'cancelled': 'Cancelled'}
+    upcoming = status in ('waiting', 'checkin')
+%>
+<span class="status${' bad' if status in ('cancelled', 'postponed') else ''}">${labels.get(status, status)}</span>
+<h1>${m['name']}</h1>
+% if m['description']:
+<p class="desc">${m['description']}</p>
+% endif
+
+<div class="card">
+  <p class="small" style="margin-bottom:2px">${'It was planned for' if status == 'postponed' else ('Started' if status in ('opening', 'open', 'closed') else 'Starts')}</p>
+  <p class="when"><time class="local-time" datetime="${m['start_at']}">${utc_text}</time><span class="utc-small small" hidden> (${start_hm} UTC)</span></p>
+% if upcoming:
+  <p class="small" style="margin:6px 0 0">Starts in</p>
+  <span class="countdown" data-to="${m['start_at']}" data-done="Starting now">${human_left(m['start_at'])}</span>
+% endif
+% if status not in ('cancelled', 'opening', 'open', 'closed'):
+  <a href="/m/${m['slug']}/event.ics">Add to my calendar</a>
+% endif
+% if m['signed_up_count'] > 1:
+  <p class="small" style="margin:10px 0 0">${m['signed_up_count']} people have signed up.</p>
+% endif
+</div>
+
+% if status == 'cancelled':
+<div class="notice bad">This meeting was cancelled by the host. You do not need to do anything.</div>
+% elif status == 'closed':
+<div class="notice">This meeting is over. Thank you to everyone who took part.</div>
+% elif status in ('opening', 'open'):
+<div class="notice">This meeting has already started, so sign-up is closed. If you signed up, open the link in your email to find your Circle.</div>
+% elif m['signup_open']:
+% if status == 'postponed':
+<div class="notice warn">The host is choosing a new time. Sign up now and we will email you when it is set.</div>
+% endif
+
+<div id="sent-box" class="card accent"${'' if signed_email else ' hidden' | n}>
+  <h2>Check your email</h2>
+  <p>We sent a message to <b id="sent-to">${signed_email or ''}</b>. It can take a minute. Look in your spam folder too.</p>
+  <p class="label" style="margin:0 0 6px">What happens next</p>
+  <ol class="steps">
+    <li>Open the email and press the link to confirm it is you.</li>
+    <li>We remind you before the meeting starts.</li>
+    <li>In the last hour, open your personal link and press <b>"I'm coming"</b>.</li>
+    <li>When it starts, you are put in a small Circle with a few other people.</li>
+  </ol>
+  <form id="resend-form" method="post" action="/m/${m['slug']}/signup">
+    <input type="hidden" name="email" value="${signed_email or ''}">
+    <input type="hidden" name="name" value="${form_name or ''}">
+    <button class="btn" type="submit">I did not get it. Send again</button>
+  </form>
+  <p id="resend-msg" class="ok" role="status" hidden></p>
+  <p id="resend-error" class="error" role="alert" hidden></p>
+</div>
+
+<div id="signup-box" class="card accent"${' hidden' if signed_email else '' | n}>
+  <h2>Sign up</h2>
+  <form id="signup-form" method="post" action="/m/${m['slug']}/signup">
+    <label for="s-email" style="margin-top:0">Your email</label>
+    <input id="s-email" name="email" type="email" required autocomplete="email" maxlength="320" value="${form_email or ''}" placeholder="you@example.com">
+    <label for="s-name">Your name <span class="hint">Optional. Your Circle sees your first name.</span></label>
+    <input id="s-name" name="name" type="text" autocomplete="given-name" maxlength="80" value="${form_name or ''}">
+% if form_error:
+    <p class="error" role="alert">${form_error}</p>
+% endif
+    <p id="signup-error" class="error" role="alert" hidden></p>
+    <button id="signup-btn" class="btn btn-primary" type="submit" style="margin-top:16px">Sign me up</button>
+  </form>
+  <p class="center small" style="margin:6px 0">or</p>
+  <a class="btn" href="${m['telegram_url']}">Open in Telegram</a>
+  <p class="small center">Use Telegram instead of email. Reminders then come as Telegram messages.</p>
+</div>
+% else:
+<div class="notice">Sign-up is closed for this meeting.</div>
+% endif

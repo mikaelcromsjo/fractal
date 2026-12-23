@@ -30,6 +30,8 @@ from telegram.service import send_message_to_telegram_users, send_button_to_tele
 from services.fractal_service import (
     create_fractal,
     join_fractal,
+    MeetingManagedError,
+    refuse_if_meeting_id,
     start_fractal,
     close_last_round,
     get_fractal_from_name_or_id_repo,
@@ -52,8 +54,9 @@ from services.fractal_service import (
     get_user_info_by_telegram_id
 )
 
-from telegram.states import ProposalStates, CreateFractal
-from telegram.keyboards import timezone_keyboard, share_to_group_button, create_keyboard, vote_comment_keyboard, vote_proposal_keyboard, list_more_keyboard, show_hidden_keyboard, cancel_keyboard, fractal_actions_menu, help_menu
+from telegram.states import ProposalStates
+from telegram.meeting_link import resolve_start_fractal, meeting_start_reply, create_meeting_url
+from telegram.keyboards import create_meeting_markup, share_to_group_button, vote_comment_keyboard, vote_proposal_keyboard, list_more_keyboard, show_hidden_keyboard, cancel_keyboard, fractal_actions_menu, help_menu
 from aiogram.filters import CommandStart
 
 
@@ -94,7 +97,6 @@ def format_international_times(start_date):
 COMMANDS = [
     ("start", "Check if bot is alive"),
     ("help", "Show available commands"),
-    ("create_fractal", "Create a new fractal"),
     ("join", "Join a fractal (id or name)"),
     ("start_fractal", "Start the fractal (admin)"),
     ("close_round", "Close current round (admin)"),
@@ -115,6 +117,29 @@ from aiogram.types import (
 )
 from aiogram.utils import markdown
 
+def meeting_share_result(fractal) -> InlineQueryResultArticle:
+    """The inline "share to a group" card for a new-flow meeting: text + the /m/<slug> link."""
+    from services import meeting_service as meetings
+    invite = meetings.invite_url(fractal)
+    text = (
+        f"🎉 Sign up for: \"{sanitize_text(fractal.name)}\"\n\n"
+        + (f"📝 {sanitize_text(fractal.description)[:300]}\n\n" if fractal.description else "")
+        + f"📅 {meetings.format_utc(fractal.start_date)}\n"
+        f"(the page shows the time in your own timezone)\n\n"
+        f"👉 {invite}"
+    )
+    buttons = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🙋 Sign up", url=invite)],
+        [InlineKeyboardButton(text="Sign up in Telegram", url=meetings.telegram_url(fractal))],
+    ])
+    return InlineQueryResultArticle(
+        id=f"share_{fractal.slug}", title="Share meeting to group",
+        description="Send the sign-up link to your group",
+        input_message_content=InputTextMessageContent(message_text=text, parse_mode=None),
+        reply_markup=buttons,
+    )
+
+
 @router.inline_query()
 async def handle_inline_share(query: InlineQuery):
     """Creates a 'Sign up for Fractal Meeting' button to share to groups."""
@@ -129,14 +154,19 @@ async def handle_inline_share(query: InlineQuery):
 
     async for db in get_async_session():
         try:
-            fractal = await get_fractal_from_name_or_id_repo(
-                db=db,
-                fractal_identifier=fractal_id
-            )
+            fractal = await resolve_start_fractal(db, fractal_id)
+            if fractal is None:
+                fractal = await get_fractal_from_name_or_id_repo(db=db, fractal_identifier=fractal_id)
 
             if not fractal:
                 return
             now = datetime.now(timezone.utc)
+            if (fractal.meta or {}).get("meeting"):
+                # New flow: share the web page (/m/<slug>); it shows the time in each reader's own timezone
+                if fractal.status not in ("waiting", "checkin", "postponed"):
+                    return
+                await query.answer(results=[meeting_share_result(fractal)], cache_time=0, is_personal=True)
+                return
             if fractal.start_date < now or fractal.status.lower() != "waiting":
                 return
 
@@ -189,77 +219,6 @@ async def handle_inline_share(query: InlineQuery):
 # Callbacks
 
 
-@router.callback_query(F.data == "tz_manual")
-async def handle_manual_tz(callback: types.CallbackQuery, state: FSMContext):
-    await callback.message.edit_text(
-        "⌨️ *Enter UTC offset*:\n\n"
-        "🇪🇺 `+1` CET\n🇫🇮 `+2` EET\n🇬🇧 `0` GMT\n"
-        "🇺🇸 `-5` EST\n🇺🇸 `-8` PST\n🇧🇷 `-3` BRT\n"
-        "🇮🇳 `+5.5` IST\n🇯🇵 `+9` JST\n🇦🇺 `+10` AEST\n"
-        "🇨🇳 `+8` China\n🇷🇺 `+3` Moscow\n🇿🇦 `+2` South Africa\n"
-        "🇲🇽 `-6` Mexico\n🇦🇷 `-3` Argentina\n🇸🇬 `+8` Singapore\n\n"
-        "_Examples: `+3.5`, `-4.5`, `+11.5`_",
-        parse_mode="Markdown",
-        reply_markup=cancel_keyboard()
-    )
-    await state.set_state(CreateFractal.timezone_manual) 
-    await callback.answer()
-
-@router.message(CreateFractal.timezone_manual)
-async def handle_manual_offset(message: types.Message, state: FSMContext):
-    try:
-        offset = float(message.text.strip())
-        await state.update_data(user_tz_offset=offset)
-        await message.answer(
-            f"✅ *Offset {offset:+.1f}h* set! Now enter start time:\n"
-            "• `30` = 30 min from now\n"
-            "• `202601011700` = exact time",
-            parse_mode="Markdown",
-            reply_markup=cancel_keyboard()
-        )
-        await state.set_state(CreateFractal.start_date)  # ✅ Now go to start_date
-    except ValueError:
-        await message.answer("❌ Invalid offset. Use `+2` or `-5`. Try again:")
-
-
-@router.callback_query(F.data.startswith("tz_"))
-async def handle_timezone(callback: types.CallbackQuery, state: FSMContext):
-    tz_map = {
-        "tz_cet": 1.0,           # 🇪🇺 CET → Europe/Berlin
-        "tz_gmt": 0.0,           # 🇬🇧 GMT → Europe/London  
-        "tz_est": -5.0,          # 🇺🇸 EST → America/New_York
-        "tz_pst": -8.0,          # 🇺🇸 PST → America/Los_Angeles
-        "tz_brt": -3.0,          # 🇧🇷 BRT → America/Sao_Paulo
-        "tz_ist": 5.5,           # 🇮🇳 IST → Asia/Kolkata
-        "tz_jst": 9.0,           # 🇯🇵 JST → Asia/Tokyo
-        "tz_aest": 10.0,         # 🇦🇺 AEST → Australia/Sydney
-        "tz_eet": 2.0,           # Existing
-    }
-    offset = tz_map.get(callback.data, 0.0)
-    
-    await state.update_data(user_tz_offset=offset)
-    data = await state.get_data()  # ✅ DEBUG
-    print(f"🔍 STATE AFTER BUTTON: {data}")  # Check if saved
-    
-    await callback.message.edit_text(
-        f"✅ TZ set! Enter start time:\n• `30` = 30 min from now\n"
-        "• `202601011700` = Jan 1st 17:00",
-        parse_mode="Markdown"
-    )
-    await state.set_state(CreateFractal.start_date)
-    await callback.answer()
-
-# Manual handler - add debug  
-@router.message(CreateFractal.timezone_manual)
-async def handle_manual_offset(message: types.Message, state: FSMContext):
-    offset = float(message.text.strip())
-    await state.update_data(user_tz_offset=offset)
-    data = await state.get_data()  # ✅ DEBUG
-    print(f"🔍 STATE AFTER MANUAL: {data}")  # Check if saved
-    
-    await message.answer("✅ Offset set! Enter start time:\n• `30`")
-    await state.set_state(CreateFractal.start_date)
-
 @router.callback_query(lambda c: c.data == "cmd:help")
 async def cb_help(call: types.CallbackQuery):
     await call.answer()
@@ -301,9 +260,9 @@ async def cb_start_fractal(call: types.CallbackQuery, state: FSMContext):
 
 @router.callback_query(lambda c: c.data == "cmd:create_fractal")
 async def cb_start_create_fractal(call: types.CallbackQuery, state: FSMContext):
+    """Old "Create Fractal" buttons still sitting in chats: send the web form button instead of the old text dialog."""
     await call.answer()
-    await call.message.answer("📝 Please enter name of the meeting:", parse_mode="Markdown", reply_markup=cancel_keyboard())
-    await state.set_state(CreateFractal.name)
+    await call.message.answer("Set up your meeting in a short form:", reply_markup=create_meeting_markup())
 
 
 @router.callback_query(lambda c: c.data.startswith("proposal:"))
@@ -353,42 +312,6 @@ def format_proposal_preview(proposal: Dict[str, Any]) -> str:
     creator = getattr(proposal, "creator_user_id", "") or proposal.get("creator_user_id", "")
     snippet = (getattr(proposal, "body", "") or proposal.get("body", ""))[:200].replace("<", "&lt;")
     return f"<b>P_{pid}</b> {title}\nBy: {creator}\n{snippet}..."
-
-
-async def parse_start_date(state: FSMContext, s: str) -> Optional[datetime]:
-    print(f"🔍 PARSE: input='{s}'")
-    
-    s = s.strip()
-    data = await state.get_data()
-    user_tz_offset = data.get('user_tz_offset', 0)
-    print(f"🔍 PARSE: offset={user_tz_offset}")
-    
-    try:
-        if re.match(r'^\d{1,4}$', s):
-            minutes = int(s)
-            print(f"✅ PARSE: relative {minutes}min")
-            
-            # User's local now → UTC
-            utc_now = datetime.now(timezone.utc)
-            user_local_now = utc_now + timedelta(hours=user_tz_offset)
-            user_future_local = user_local_now + timedelta(minutes=minutes)
-            
-            # Back to UTC for DB
-            utc_for_db = user_future_local - timedelta(hours=user_tz_offset)
-            print(f"🔍 UTC now: {utc_now}, User local: {user_local_now}, UTC DB: {utc_for_db}")
-            return utc_for_db
-        
-        if re.match(r'^\d{12}$', s):
-            print("✅ PARSE: exact time")
-            user_time = datetime.strptime(s, "%Y%m%d%H%M")
-            # User local → UTC
-            utc_time = user_time.replace(tzinfo=timezone.utc) - timedelta(hours=user_tz_offset)
-            return utc_time
-    
-    except Exception as e:
-        print(f"❌ PARSE ERROR: {e}")
-    
-    return None
 
 
 def sanitize_text(s: str) -> str:
@@ -480,22 +403,39 @@ async def cmd_start(message: types.Message, state: FSMContext):
     args = message.text.split(maxsplit=1)
     
     if len(args) > 1 and args[1].startswith("fractal_"):
-        try:
-            fractal_id = int(args[1].replace("fractal_", ""))
-        except ValueError:
+        # fractal_<id> (old links) and fractal_<slug> (new links, same as /m/<slug>) both work
+        start_param = args[1][len("fractal_"):]
+        if not start_param.isalnum() or len(start_param) > 40:
             await message.answer("❌ Invalid fractal ID.")
             return
+        fractal_id = start_param
 
         async for db in get_async_session():
             try:
-                fractal = await get_fractal_from_name_or_id_repo(db=db, fractal_identifier=fractal_id)
-                
+                fractal = await resolve_start_fractal(db, start_param)
+
                 if not fractal:
                     await message.answer(
                         f"❌ Fractal *{sanitize_text(str(fractal_id))}* not found or not created yet.\n\n"
                         f"ℹ️ It may have been deleted or never initialized properly.",
                         parse_mode="Markdown",
                     )
+                    break
+                fractal_id = fractal.id
+
+                if (fractal.meta or {}).get("meeting"):
+                    # New-flow meeting: sign up with check-in (never the old join_fractal)
+                    reply = await meeting_start_reply(
+                        db, fractal, message.from_user.id,
+                        message.from_user.full_name or message.from_user.username)
+                    if reply.text:
+                        markup = None
+                        if reply.button_url:
+                            button = InlineKeyboardButton(
+                                text=reply.button_text or "Open",
+                                **({"web_app": WebAppInfo(url=reply.button_url)} if reply.web_app else {"url": reply.button_url}))
+                            markup = InlineKeyboardMarkup(inline_keyboard=[[button]])
+                        await message.answer(reply.text, parse_mode=None, reply_markup=markup)
                     break
 
 #                print(f"🔍 FRACTAL STATUS: '{fractal.status}'")
@@ -621,7 +561,7 @@ async def cmd_help(message: types.Message):
             "The **top 2 proposals** from your Circle will move to the next round.\n\n"
             "⭐ **Vote on comments:** Rate each comment with 1-3 stars to surface the most valuable insights. "
             "This helps everyone see which feedback matters most.\n\n"
-            "🥇 **Select your representative:** Allocate Gold, Silver, and Bronze medals to three Circle members who you trust to represent your group's voice. "
+            "🥇 **Select your representatives:** Pick three Circle members who you trust to speak for you: your 1st choice, your 2nd and your 3rd. "
             "The person with the most points advances to the next round. You cannot vote for yourself.\n\n"
             "🔄 **Next rounds:** Only representatives continue, discussing the top proposals that advanced. They vote again and select a new representative. "
             "This repeats until one final Circle remains with the best ideas from everyone.\n\n"
@@ -641,230 +581,6 @@ async def cmd_help(message: types.Message):
             "Collaborate, connect, and grow your circle!\n\nRead more on https://FractalCircles.org\nContribute on http://UniteAwake.com"
         )
         await message.answer(help_text, parse_mode="Markdown")
-
-@router.message(CreateFractal.name)
-async def fsm_get_name(message: types.Message, state: FSMContext):
-    await state.update_data(name=message.text.strip())
-    await message.answer(
-        "✏️ Now enter the *fractal description*.\n"
-        "You can write multiple lines in a single message.",
-        parse_mode="Markdown",
-        reply_markup=cancel_keyboard()
-    )
-    await state.set_state(CreateFractal.description)
-
-@router.message(CreateFractal.description)
-async def fsm_get_description(message: types.Message, state: FSMContext):
-    await state.update_data(description=message.text.strip())
-    await message.answer(
-        "⏱ Specify *round time* in minutes per round (e.g. 30):",
-        parse_mode="Markdown",
-        reply_markup=cancel_keyboard()
-    )
-    await state.set_state(CreateFractal.round_time)
-
-@router.message(CreateFractal.round_time)
-async def fsm_get_round_time(message: types.Message, state: FSMContext):
-    try:
-        round_time = int(message.text.strip())
-        if round_time <= 0 or round_time > 120:  # Max 2 hours reasonable
-            raise ValueError
-    except ValueError:
-        await message.answer("❌ Invalid round time. Enter 1-120 minutes (e.g. 15, 30).")
-        return
-    
-    await state.update_data(round_time=round_time)
-    await message.answer(
-        "🌍 *Pick your timezone*, then enter start time:\n\n"
-        "• `30` = 30 min from now\n"
-        "• `202601011700` = Jan 1st 17:00",
-        parse_mode="Markdown",
-        reply_markup=timezone_keyboard()
-    )
-    await state.set_state(CreateFractal.timezone)
-
-@router.message(CreateFractal.start_date)
-async def fsm_get_start_date(message: types.Message, state: FSMContext):
-    start_date_raw = message.text.strip()
-    print(f"🔍 DEBUG START_DATE: raw='{start_date_raw}'")
-    
-    time = await parse_start_date(state, start_date_raw)
-    print(f"🔍 DEBUG RESULT: time={time}")
-    
-    if not time:
-        print("❌ DEBUG: parse_start_date returned None")
-        await message.answer(
-            "❌ Invalid format. Use:\n"
-            "• `30` = 30 min from now\n"
-            "• `202601011700` = exact time",
-            parse_mode="Markdown",
-            reply_markup=cancel_keyboard()
-        )
-        return
-    
-    print("✅ DEBUG: Success! Continuing...")
-
-    data = await state.get_data()
-    name = data["name"]
-    description = data["description"]
-    round_time = data["round_time"]
-
-    # ✅ Format for display
-    start_date_formatted = time.strftime("%A, %B %d, %Y")
-    international_times = format_international_times(time.isoformat())
-
-    # Build dict for create_fractal
-    meta_settings = {"round_time": round_time}
-
-    async for db in get_async_session():
-        try:
-            fractal = await create_fractal(
-                db=db,
-                name=name,
-                description=description,
-                start_date=time,  
-                settings=meta_settings,
-            )
-
-            fractal_id = getattr(fractal, "id", None)
-            fractal_name = getattr(fractal, "name", name)
-
-            share_text = (
-                f'<b>🎉 Fractal Created:</b> "{sanitize_text(fractal_name)}"\n\n'
-                f'<i>📝 {sanitize_text(description)}</i>\n\n'
-                f'<b>📅 {start_date_formatted}</b>\n\n'
-                f'{international_times}\n\n'
-                f'<b>🔄 {round_time} minute rounds</b>\n\n'
-                f"👉 <a href=\"https://t.me/{settings.bot_username}?start=fractal_{fractal_id}\">Go to Fractal to sign up for the meeting</a>"
-            )
-
-            await message.answer(share_text, parse_mode="HTML")
-
-            if message.chat.type == ChatType.PRIVATE:
-                await message.answer(
-                    text="📢 Join and Share your Fractal to a group:",
-                    reply_markup=share_to_group_button(fractal_id),
-                )
-            break  # ✅ Exit loop
-
-        except Exception as e:
-            logger.exception("FSM create_fractal failed")
-            await message.answer(f"⚠️ Failed to create fractal: {e}")
-            break
-
-    await state.clear()
-
-    
-
-@router.message(Command("create_fractal"))
-async def cmd_create_fractal(message: types.Message):
-    """
-    Usage:
-      /create_fractal name "description with spaces" round_time start_date
-    """
-    # Remove the command itself
-    args = message.text[len("/create_fractal "):].strip()
-    if not args:
-        await message.answer(
-            "Usage: /create_fractal <name> [<desc>] <round_time> <start_date>\n"
-            "• round_time: minutes per round (e.g. 30)\n"
-            "• start_date: minutes-from-now (e.g. 30) or YYYYMMDDHHMM (e.g. 202511261530)",
-            parse_mode=None,
-            reply_markup=create_keyboard(),
-        )
-        return
-
-    try:
-        args_parts = args.split()
-        if len(args_parts) < 3:
-            await message.answer("Usage: /create_fractal <name> [<desc>] <round_time> <start_date>", parse_mode=None)
-            return
-
-        name = args_parts[0].strip()
-
-        # Flexible description parsing - handles quoted multi-word descriptions
-        description = ""
-        i = 1
-        if len(args_parts) > 1 and args_parts[1].startswith('"'):
-            # Collect quoted parts until closing quote
-            while i < len(args_parts) and not args_parts[i].endswith('"'):
-                description += args_parts[i] + " "
-                i += 1
-            if i < len(args_parts) and args_parts[i].endswith('"'):
-                description += args_parts[i]
-                description = description.strip('"').strip()
-                i += 1
-            else:
-                await message.answer('Usage: /create_fractal <name> "<description>" <round_time> <start_date>', parse_mode=None)
-                return
-        else:
-            # Single word description
-            description = args_parts[1].strip()
-            i = 2
-
-        # Remaining args: round_time + start_date
-        if i + 1 >= len(args_parts):
-            await message.answer('Usage: /create_fractal <name> <desc> <round_time> <start_date>\nOR\n/create_fractal <name> "<long desc>" <round_time> <start_date>', parse_mode=None)
-            return
-
-        round_time = args_parts[i].strip()
-        start_date_raw = args_parts[i + 1].strip()
-
-        print(f"DEBUG: name='{name}', desc='{description}', round={round_time}, start='{start_date_raw}'")
-
-        # Validation
-        round_time_int = int(round_time)
-        start_date = parse_start_date(start_date_raw)
-        if not start_date:
-            await message.answer("Couldn't parse start_date. Use minutes or YYYYMMDDHHMM.", parse_mode=None)
-            return
-
-        meta_settings = {"round_time": round_time_int}  # minutes
-
-    except ValueError:
-        await message.answer("round_time must be a number.", parse_mode=None)
-        return
-    except Exception as e:
-        await message.answer(f"Failed to parse arguments: {e}", parse_mode=None)
-        return
-
-    # Create fractal
-    async for db in get_async_session():
-        try:
-            fractal = await create_fractal(
-                db=db,
-                name=name,
-                description=description,
-                start_date=start_date,
-                settings=meta_settings
-            )
-            fractal_id = getattr(fractal, "id", None)
-            fractal_name = getattr(fractal, "name", name)
-
-            from telegram.keyboards import fractal_created_menu
-
-            share_text = (
-                f"🚀 Fractal *{fractal_name}* created!\n\n"
-                f"👥 You can invite others to join:\n"
-                f"`https://t.me/{settings.bot_username}?start=fractal_{fractal_id}`"
-            )
-
-            await message.answer(share_text, parse_mode="Markdown")
-
-            if message.chat.type == ChatType.PRIVATE:
-                await message.answer(
-                    text="📢 Join and Share your Fractal to a group:",
-                    reply_markup=share_to_group_button(fractal_id),
-                )
-            else:
-                await message.answer(share_text, parse_mode="Markdown")
-            return
-
-        except Exception as e:
-            logger.exception("create_fractal failed")
-            await message.answer(f"Failed to create fractal: {e}", parse_mode=None)
-            return
-
 
 async def cmd_join(message: types.Message, state: FSMContext, 
                   fractal_id: Union[str, int] | None = None,
@@ -910,7 +626,15 @@ async def cmd_join(message: types.Message, state: FSMContext,
             )
             await message.answer(f"🤝 Welcome to Fractal '{sanitize_text(fractal.name)}'!\n\n⚡ You will get a telegram message when the meeting starts!")
             break  # ✅ Exit after success
-            
+
+        except MeetingManagedError as e:
+            # New-flow meeting: sign-up and check-in happen on the invite page, never through /join.
+            logger.info("join refused: meeting uses sign-up")
+            url = (settings.public_base_url.rstrip("/") + e.invite_path) if e.invite_path else None
+            markup = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="Sign up here", url=url)]]) if url else None
+            await message.answer(f"{e}", parse_mode=None, reply_markup=markup)
+            break
+
         except Exception as e:
             logger.exception("Join failed")
 
@@ -953,7 +677,11 @@ async def cmd_start_fractal(
     async for db in get_async_session():
         try:
             print("start fractal")
+            await refuse_if_meeting_id(db, fractal_id, "run")
             round = await start_fractal(db, int(fractal_id))            
+        except MeetingManagedError as e:
+            await message.answer(f"{e}", parse_mode=None)
+            return
         except Exception as e:
             logger.exception("Failed to start fractal")
             await message.answer(f"Failed to start fractal: {e}", parse_mode=None)

@@ -57,7 +57,9 @@ from services.fractal_service import (
     get_last_round_repo,
     calculate_rep_results,
     get_full_fractal_tree,
-    exit_active_fractal
+    exit_active_fractal,
+    MeetingManagedError,
+    refuse_if_meeting_id,
 )
 
 from telegram.bot import process_update
@@ -322,8 +324,17 @@ async def fractals_web_auth(
                 await join_fractal(db, {"telegram_id": telegram_id, "username": display_name}, fractal_id)
                 user_context = await get_user_info_by_telegram_id(db, telegram_id) or {}
                 user_id = user_context.get("user_id") or user_id
+            except MeetingManagedError as e:
+                # A new-flow meeting: strangers sign up on the invite page, not here.
+                print(f"ℹ️ web join refused (meeting): {e}")
+                return JSONResponse(status_code=409, content={
+                    "status": "error", "code": "use_invite_page", "detail": str(e),
+                    "error": str(e), "invite_path": e.invite_path})
             except ValueError as e:
                 print(f"ℹ️ web join skipped: {e}")
+                # Already a member: join_fractal made it the active fractal, so pick up the context.
+                user_context = await get_user_info_by_telegram_id(db, telegram_id) or {}
+                user_id = user_context.get("user_id") or user_id
 
         if not fractal_id or fractal_id == 0 or fractal_id == user_context.get("fractal_id"):
             fractal_id = user_context.get("fractal_id")
@@ -499,6 +510,32 @@ async def get_all_cards_router(
     return HTMLResponse(content=combined_html)
 
 
+# New-flow meetings (meta["meeting"]) are run by the host page and the poller through
+# services/meeting_service. These old unauthenticated routes must not move them along.
+def _meeting_refused(exc: MeetingManagedError) -> HTTPException:
+    return HTTPException(status_code=409, detail={
+        "code": "managed_by_meeting", "message": str(exc), "invite_path": exc.invite_path})
+
+
+async def _refuse_meeting(db: AsyncSession, fractal_id) -> None:
+    try:
+        await refuse_if_meeting_id(db, fractal_id, "run")
+    except MeetingManagedError as exc:
+        raise _meeting_refused(exc)
+
+
+async def _refuse_meeting_group(db: AsyncSession, group_id) -> None:
+    """Same for routes that name a Circle (group) instead of a fractal: look the fractal up through the round."""
+    from repositories.fractal_repos import get_group_repo, get_round_repo   # (not all imported at the top of this file)
+    try:
+        group = await get_group_repo(db, int(group_id))
+        round_obj = await get_round_repo(db, group.round_id) if group else None
+    except (TypeError, ValueError):
+        return
+    if round_obj is not None:
+        await _refuse_meeting(db, round_obj.fractal_id)
+
+
 # ---------- Service-backed API Endpoints ----------
 @router.post("/create_fractal")
 async def create_fractal_endpoint(
@@ -545,7 +582,10 @@ async def join_fractal_endpoint(
     if not user_id or not fractal_id:
         raise HTTPException(status_code=400, detail="user_id and fractal_id required")
     
-    user = await join_fractal(db, {"id": user_id}, fractal_id)
+    try:
+        user = await join_fractal(db, {"id": user_id}, fractal_id)
+    except MeetingManagedError as e:
+        raise _meeting_refused(e)
     return JSONResponse(content={"ok": True, "user": orm_to_dict(user)})
 
 @router.post("/start_fractal/{fractal_id}")
@@ -553,6 +593,7 @@ async def start_fractal_endpoint(
     fractal_id: int, 
     db: AsyncSession = Depends(get_db)
 ):
+    await _refuse_meeting(db, fractal_id)
     round_obj = await start_fractal(db, fractal_id)
     return JSONResponse(content={"ok": True, "round": orm_to_dict(round_obj)})
 
@@ -568,7 +609,8 @@ async def start_round_endpoint(
     
     if not fractal_id:
         raise HTTPException(status_code=400, detail="fractal_id required")
-    
+    await _refuse_meeting(db, fractal_id)
+
     round_obj = await start_round(db, fractal_id, level, members)
     return JSONResponse(content={"ok": True, "round": orm_to_dict(round_obj)})
 
@@ -585,6 +627,7 @@ async def close_round_endpoint(
     fractal_id: int, 
     db: AsyncSession = Depends(get_db)
 ):
+    await _refuse_meeting(db, fractal_id)
     result = await close_last_round(db, fractal_id)
     return JSONResponse(content={"ok": True, "result": orm_to_dict(result)})
 
@@ -599,7 +642,8 @@ async def promote_to_next_round_endpoint(
     
     if prev_round_id is None or fractal_id is None:
         raise HTTPException(status_code=400, detail="prev_round_id and fractal_id required")
-    
+    await _refuse_meeting(db, fractal_id)
+
     new_round = await promote_to_next_round(db, prev_round_id, fractal_id)
     return JSONResponse(content={"ok": True, "new_round": orm_to_dict(new_round) if new_round else None})
 
@@ -729,6 +773,7 @@ async def test_vote_comments(
     Everyone votes `score` on all comments (and all nested replies)
     for the current round in this fractal.
     """
+    await _refuse_meeting(db, fractal_id)   # new-flow meetings are not for the test panel
 
     score  = random.randint(1, 3)
 
@@ -762,6 +807,7 @@ async def test_generate_representative_votes(fractal_id: int, db: AsyncSession =
     - Highest user_id gets 3 points from everyone
     - Two other members get 2 and 1 point each
     """
+    await _refuse_meeting(db, fractal_id)   # new-flow meetings are not for the test panel
     round_obj = await get_last_round_repo(db, fractal_id)
     groups = await get_groups_for_round(db, round_obj.id)
     
@@ -1077,6 +1123,7 @@ async def test_quick_start(num_users: int = 25, db: AsyncSession = Depends(get_d
 @router.post("/test/generate_proposals")
 async def test_generate_proposals(fractal_id: int, db: AsyncSession = Depends(get_db)):
     """Generate realistic community proposals"""
+    await _refuse_meeting(db, fractal_id)   # new-flow meetings are not for the test panel
     round_obj = await get_last_round_repo(db, fractal_id)
     groups = await get_groups_for_round(db, round_obj.id)
     
@@ -1181,6 +1228,7 @@ async def test_generate_proposals(fractal_id: int, db: AsyncSession = Depends(ge
 @router.post("/test/vote_all_proposals")
 async def test_vote_proposals(fractal_id: int, score: int, db: AsyncSession = Depends(get_db)):
     """Everyone votes max score on all proposals"""
+    await _refuse_meeting(db, fractal_id)   # new-flow meetings are not for the test panel
 
     score  = random.randint(1, 10) 
 
@@ -1213,6 +1261,7 @@ async def test_generate_representative_votes(
     - Distribute 3/2/1 points to available non-AI (lowest IDs first)
     - Works with 1+ non-AI candidates (no 3 minimum)
     """
+    await _refuse_meeting(db, fractal_id)   # new-flow meetings are not for the test panel
     round_obj = await get_last_round_repo(db, fractal_id)
     groups = await get_groups_for_round(db, round_obj.id)
 
@@ -1275,6 +1324,7 @@ async def test_generate_comments(fractal_id: int, db: AsyncSession = Depends(get
     """
     Generate realistic feedback comments on proposals from all group members.
     """
+    await _refuse_meeting(db, fractal_id)   # new-flow meetings are not for the test panel
     round_obj = await get_last_round_repo(db, fractal_id)
     groups = await get_groups_for_round(db, round_obj.id)
     
@@ -1345,6 +1395,7 @@ async def test_generate_comments(fractal_id: int, db: AsyncSession = Depends(get
 @router.post("/test/full_simulation")
 async def test_full_simulation(fractal_id: int, db: AsyncSession = Depends(get_db)):
     """Exact replica of your entire simulation"""
+    await _refuse_meeting(db, fractal_id)
         
 #    print("🧪 3/9 Start fractal")
 #    round0 = await start_fractal(db, fractal_id)
@@ -1373,6 +1424,7 @@ async def test_full_simulation(fractal_id: int, db: AsyncSession = Depends(get_d
 @router.get("/test/status/{fractal_id}")
 async def test_status(fractal_id: int, db: AsyncSession = Depends(get_db)):
     """Quick status - matches your print_proposals_comments_tree"""
+    await _refuse_meeting(db, fractal_id)   # new-flow meetings are not for the test panel
     fractal = await get_fractal(db, fractal_id)
     round_obj = await get_last_round_repo(db, fractal_id)
     
@@ -1403,6 +1455,7 @@ async def test_status(fractal_id: int, db: AsyncSession = Depends(get_db)):
 
 @router.post("/debug/comment-votes")
 async def debug_votes(group_id: int, db: AsyncSession = Depends(get_db)):
+    await _refuse_meeting_group(db, group_id)
     votes = await get_votes_for_group_comments_repo(db, group_id)
     return {
         "total_votes": len(votes),

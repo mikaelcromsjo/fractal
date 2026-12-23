@@ -1,8 +1,100 @@
 # Fractal Circle User Manual
 
+## Contents
+
+- Part 1: Meetings with an invite link (sign up, check in, opening, your Circle, a call, "I'm stuck", stopping emails, the host)
+- Part 2: Inside a round (proposals, voting, representatives, results). This is the same for every Fractal
+
+---
+
+# Part 1: Meetings with an invite link
+
+## The short version
+
+1. Someone sends you a link. Open it and type your email address (or press "Open in Telegram").
+2. You get an email with **your personal link**. Keep it. It is how we know it is you. There is no password.
+3. In the **last hour before the start**, open your personal link and press the big button **"I'm coming"**. This is called checking in.
+4. When the meeting starts, you are put in a small group, a **Circle** (about 5 people). Write one idea, read and rate the others, and pick three people who speak for you.
+5. The people your Circle picks go on to the next round. In the end one Circle is left and the meeting is over.
+
+## 1. The invite
+
+The link looks like `https://fractal.ia-ai.se/m/abcd2345`. The page tells you what the meeting is about and when it starts. The time is shown **in your own time zone** and counts down. You can press **"Add to calendar"**.
+
+## 2. Signing up
+
+Type your email address (a name is optional, it helps the others in your Circle). Press **"Sign me up"**. The page says "Check your email".
+
+- The email says "You are signed up". It has two links: **confirm your email** (so we can send you reminders) and **your personal link**.
+- Nothing arrives? Look in the spam folder. You can press "Send again" on the page, but we send at most **one confirmation email an hour** to each address.
+- Rather use Telegram? Press **"Open in Telegram"**. The bot signs you up and sends you your personal link there. You can add an email later on your personal page.
+- A meeting can be **full**: at most 500 people can sign up. The page says so.
+
+You get a few reminders: 2 weeks, 3 days and 1 day before. If you sign up late you only get the reminders that are still ahead.
+
+## 3. Checking in (the last hour)
+
+Open your personal link any time. Before the check-in time it shows a countdown. **60 minutes before the start** the button **"I'm coming"** appears (you also get an email or Telegram message). Press it.
+
+- **Only people who check in are put in Circles.** If you do not press it you are not in.
+- Cannot make it? Press the small **"I can't make it"**.
+- Check-in stays open until **5 minutes after the start**. Late is better than never: you are placed in the smallest Circle.
+- If too few people checked in, the meeting is **postponed**. The host picks a new time and you get a message. You will have to check in again.
+
+After you check in, the page waits with you: how long until the start, how the meeting works in four steps, and a two-minute example you can look at.
+
+## 4. The opening (some meetings)
+
+Some hosts start with a video or a live stream. When the meeting starts the video shows on your page. If you come a little late, it starts where the others are. When it ends, or when the host presses "Start Circles now", your Circle appears by itself. Keep the page open.
+
+## 5. Your Circle
+
+When the Circles are made you get an email (or Telegram message) that says which Circle you are in and who is in it. Your personal page now shows your Circle, the time left in the round, and **one sentence and one button for the next thing to do**:
+
+1. say hello and write **one idea** (one sentence is enough),
+2. read the others' ideas and rate them (it shows "4 of 7"; ideas you skip just get no rating from you),
+3. half-way through, **pick three people** who speak for you: 1st, 2nd and 3rd choice,
+4. wait for the round to end.
+
+Press **"Open my Circle"** to get to the Circle (the proposals and the chat). If your Circle picked you, you go on to the next round and get a message.
+
+## 6. The Circle call (some meetings)
+
+If the host switched on video, a button **"Join your Circle's call"** shows on your page during a round. Press it. Your browser asks to use the **camera and microphone: press "Allow"**. You are in a call with your own Circle only, nobody else can open it.
+
+- "The call room is starting, one moment": the video server starts when it is needed (about 15 seconds). The page tries again by itself.
+- Does not work? Use "open in a new tab", or use the link the host gave. The written Circle always works too.
+- Joining the call is not needed for the result: the vote is what counts.
+
+## 7. "I'm stuck"
+
+Lost, or something does not work? Press **"I'm stuck"** on your page. The host gets a message with your Circle number (not more than one every 5 minutes). They can help or send everybody a message.
+
+## 8. Stopping the emails
+
+Every email ends with **"Stop emails for this meeting: (a link)"**. Open it, press **"Yes, stop the emails"**. You then get no more email about that meeting (Telegram and your page work as before). You can turn them on again on the same page. Your mail program may also show its own "Unsubscribe" button: that works too. To be forgotten completely, ask the host or the site owner to delete you.
+
+## 9. If you are the host
+
+1. Open **`/m/new`**, fill in the name, the start time (your own time zone), how long a round lasts (30 minutes, 1 day, 3 days or your own), the Circle size, and optionally an opening video and video calls. The page shows how many rounds to expect ("40 people, 3 rounds").
+2. You get **two links**. The **invite link** you share. The **host link** is private: anyone who has it can manage the meeting (it is also emailed to you if you gave your email).
+3. On the host page you see who signed up and checked in, what messages are planned and sent, and who pressed "I'm stuck". You can **start now**, **postpone** (new time, everybody checks in again), **cancel**, **message everybody**, or **start Circles now** while the opening video runs.
+4. If you need 4 or more people (default) and fewer check in, the meeting is postponed and you get an email.
+
+## Privacy for meetings
+
+- We keep the email address, the name you typed and your check-in status. The **host sees your email address and name** on the host page.
+- Your personal link works like a password: do not forward it.
+- Emails are sent only to confirmed addresses (apart from the first confirmation mail).
+- To be deleted: the site owner can remove you completely (your contact data and messages are removed, your name becomes "Deleted person").
+
+---
+
+# Part 2: Inside a round
+
 ## What is Fractal Circle?
 
-**Fractal Circle** is a collaborative decision-making tool that helps groups of people discuss ideas, vote on proposals, and select representatives through multiple rounds of discussion—all within Telegram.
+**Fractal Circle** is a collaborative decision-making tool that helps groups of people discuss ideas, vote on proposals, and select representatives through multiple rounds of discussion. It works inside Telegram or in any web browser.
 
 Think of it as a "fractal" because the structure repeats: small discussion circles eventually distill down to the most important ideas and the people who should represent them.
 

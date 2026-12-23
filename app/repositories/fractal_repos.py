@@ -15,6 +15,7 @@ from sqlalchemy.sql import exists
 from config.settings import settings
 
 import infrastructure.models as models
+from domain.slugs import generate_slug
 
 from services.fractal_service_tree import build_fractal_tree
 
@@ -90,8 +91,18 @@ async def vote_representative_repo(
 #    row = res.first()
 #    return row.candidate_user_id if row else None
 
-async def add_fractal_member_repo(db: AsyncSession, fractal_id: int, user_id: int, role: str = "member") -> FractalMember:
-    member = FractalMember(fractal_id=fractal_id, user_id=user_id, role=role)
+async def add_fractal_member_repo(
+    db: AsyncSession, fractal_id: int, user_id: int, role: str = "member",
+    status: str = "confirmed", joined_at: Optional[datetime] = None,
+) -> FractalMember:
+    # The old join flows have no check-in step: whoever joins takes part, so they are
+    # `confirmed` at once. The meeting flow (meeting_service) passes status="signed_up".
+    member = FractalMember(
+        fractal_id=fractal_id, user_id=user_id, role=role, status=status,
+        confirmed_at=datetime.now(timezone.utc) if status == "confirmed" else None,
+    )
+    if joined_at is not None:
+        member.joined_at = joined_at
     db.add(member)
     await db.commit()
     await db.refresh(member)
@@ -107,6 +118,16 @@ async def get_active_fractal_members_repo(db: AsyncSession, fractal_id: int) -> 
     return result.scalars().all()
 
 
+async def get_confirmed_fractal_members_repo(db: AsyncSession, fractal_id: int) -> List[FractalMember]:
+    """Active members who are taking part (checked in / joined the old way)."""
+    result = await db.execute(
+        select(FractalMember).where(
+            FractalMember.fractal_id == fractal_id,
+            FractalMember.left_at.is_(None),
+            FractalMember.status == "confirmed",
+        ).order_by(FractalMember.id)
+    )
+    return result.scalars().all()
 
 
 ## ROUND/FRACTAL
@@ -119,16 +140,25 @@ def build_default_fractal_meta() -> dict:
 
     }
 
+async def _unused_slug(db: AsyncSession) -> str:
+    while True:
+        slug = generate_slug()
+        taken = await db.execute(select(Fractal.id).where(Fractal.slug == slug))
+        if taken.first() is None:
+            return slug
+
+
 async def create_fractal_repo(
     db: AsyncSession,
     name: str,
     description: str,
     start_date: datetime,
     status: Optional[str] = "waiting",
-    settings: Optional[dict] = None
+    settings: Optional[dict] = None,
+    host_user_id: Optional[int] = None,
 ) -> Fractal:
     """
-    Create a new Fractal in the database.
+    Create a new Fractal in the database (with a fresh public slug).
     """
 
     default_settings = build_default_fractal_meta()
@@ -140,7 +170,9 @@ async def create_fractal_repo(
         description=description,
         start_date=start_date,
         status=status,
-        meta=meta
+        meta=meta,
+        slug=await _unused_slug(db),
+        host_user_id=host_user_id,
     )
     db.add(fractal)
     await db.commit()
@@ -154,6 +186,7 @@ async def create_round_repo(
     fractal_id: int,
     level: int = 0,
     status: str = "open",
+    started_at: Optional[datetime] = None,
 ) -> Round:
     """
     Create a new Round for a given Fractal.
@@ -168,7 +201,7 @@ async def create_round_repo(
         Round: The newly created Round object.
     """
 
-    started_at = datetime.now(timezone.utc)
+    started_at = started_at or datetime.now(timezone.utc)
 
     round_obj = Round(
         fractal_id=fractal_id,

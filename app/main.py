@@ -10,7 +10,9 @@ from fastapi.responses import HTMLResponse
 from typing import Optional
 import asyncio
 
-from routers import fractal_routers
+from routers import fractal_routers, meetings_router, meeting_pages, guidance_router
+from services import logredact
+from services.httpguard import MeetingHeadersMiddleware
 from config.settings import settings
 from mako.lookup import TemplateLookup
 from fastapi.staticfiles import StaticFiles
@@ -22,6 +24,7 @@ from telegram.bot import init_bot
 from aiogram.types import BotCommand, MenuButtonCommands, BotCommandScopeAllPrivateChats
 
 from services.fractal_service import poll_worker
+from services import meeting_service
 from infrastructure.db.session import AsyncSessionLocal
 
 from sqlalchemy import text
@@ -55,7 +58,37 @@ MIGRATIONS = [
     "CREATE INDEX IF NOT EXISTS ix_proposal_votes_round_id ON proposal_votes (round_id)",
     "ALTER TABLE proposal_votes DROP CONSTRAINT IF EXISTS uq_proposal_voter",
     "CREATE UNIQUE INDEX IF NOT EXISTS uq_proposal_voter_round ON proposal_votes (proposal_id, voter_user_id, round_id)",
+
+    # 2026-12-23: meetings (new tables contacts / notification_log / outbox come from create_all)
+    "ALTER TABLE fractals ADD COLUMN IF NOT EXISTS slug VARCHAR(16)",
+    "ALTER TABLE fractals ADD COLUMN IF NOT EXISTS host_user_id INTEGER REFERENCES users(id)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS ix_fractals_slug ON fractals (slug)",  # NULLs are allowed; backfill_slugs fills them
+    "ALTER TABLE fractal_members ADD COLUMN IF NOT EXISTS confirmed_at TIMESTAMP WITH TIME ZONE",
+    # 2026-12-23 (Phase 5): the contacts table is new in this release (create_all makes it); this line is for
+    # databases that already got an earlier version of it (the dev database).
+    "ALTER TABLE IF EXISTS contacts ADD COLUMN IF NOT EXISTS confirm_mail_at TIMESTAMP WITH TIME ZONE",
+    # Existing members must keep taking part in running/planned fractals, so the column is
+    # first added with default 'confirmed' (that fills the old rows), then the default
+    # becomes 'signed_up' for new rows. Only runs when the column is not there yet.
+    """DO $$ BEGIN
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                       WHERE table_name = 'fractal_members' AND column_name = 'status') THEN
+            ALTER TABLE fractal_members ADD COLUMN status VARCHAR(20) NOT NULL DEFAULT 'confirmed';
+            ALTER TABLE fractal_members ALTER COLUMN status SET DEFAULT 'signed_up';
+            UPDATE fractal_members SET confirmed_at = joined_at WHERE confirmed_at IS NULL;
+        END IF;
+    END $$""",
 ]
+
+
+async def run_migrations(conn):
+    """Bring an existing database up to the models. No migration tool here:
+    every statement is safe to run on each start."""
+    for ddl in MIGRATIONS:
+        await conn.execute(text(ddl))
+    filled = await meeting_service.backfill_slugs(conn)
+    if filled:
+        print(f"Gave {filled} existing fractals a public slug.")
 
 
 async def create_tables():
@@ -63,10 +96,7 @@ async def create_tables():
     async with engine.begin() as conn:
         print("Creating all tables...")
         await conn.run_sync(Base.metadata.create_all)
-        # No migration tool here: bring existing databases up to the models.
-        # Every statement is safe to run on each start.
-        for ddl in MIGRATIONS:
-            await conn.execute(text(ddl))
+        await run_migrations(conn)
     await engine.dispose()
     print("Tables created successfully.")
 
@@ -104,6 +134,7 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         print(f"❌ Telegram bot setup failed, continuing without it: {e}")
 
+    poll_task = None
     if getattr(app.state, "poller_started", False):
         print("⚠️ Poller already running. Skipping duplicate start.")
     else:
@@ -114,11 +145,13 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         print("🛑 Shutting down bot...")
-        poll_task.cancel()
-        try:
-            await poll_task
-        except asyncio.CancelledError:
-            pass
+        if poll_task is not None:
+            app.state.poller_started = False
+            poll_task.cancel()
+            try:
+                await poll_task
+            except asyncio.CancelledError:
+                pass
         await bot.session.close()
         print("✅ Bot shutdown complete.")
 
@@ -133,6 +166,9 @@ os.makedirs(STATIC_DIR, exist_ok=True)
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
+# Security headers and a body-size limit for the meeting pages and API (see services/httpguard.py).
+app.add_middleware(MeetingHeadersMiddleware)
+
 # Basic CORS (adjust origins in production)
 app.add_middleware(
     CORSMiddleware,
@@ -143,6 +179,13 @@ app.add_middleware(
 
 # include routers
 app.include_router(fractal_routers.router, prefix="/api/v1/fractals", tags=["fractals"])
+app.include_router(meetings_router.router, prefix="/api/v1/meetings", tags=["meetings"])
+app.include_router(guidance_router.router, prefix="/api/v1/guidance", tags=["guidance"])
+# The human pages (/m/new, /m/<slug>, ...): no prefix, they are the links people share.
+app.include_router(meeting_pages.router, include_in_schema=False)
+
+# Host/attendee/verify links carry a secret in the path: keep it out of the access log.
+logredact.install()
 
 @app.get("/health")
 async def health():

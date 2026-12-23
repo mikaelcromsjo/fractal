@@ -1,0 +1,183 @@
+<%inherit file="meeting_base.html"/>
+<%def name="scripts()">
+<script type="application/json" id="page-data">${page_data | n}</script>
+<script src="/static/meeting_host.js?v=${v}"></script>
+</%def>
+<%
+    counts, can, status = hv['counts'], hv['can'], hv['status']
+    status_text = {'waiting': 'Waiting for the start', 'checkin': 'Check-in is open', 'postponed': 'Postponed',
+                   'opening': 'The opening is live', 'open': 'Started', 'closed': 'Finished', 'cancelled': 'Cancelled'}
+    person_text = {'signed_up': 'Signed up', 'confirmed': 'Checked in', 'declined': "Can't come", 'no_show': 'Did not check in'}
+    event_text = {'reminder_2w': 'Reminder: 2 weeks before', 'reminder_3d': 'Reminder: 3 days before',
+                  'reminder_1d': 'Reminder: 1 day before', 'checkin_open': 'Check-in opens (1 hour before)',
+                  'started': 'The meeting starts'}
+    opening = hv['opening']
+%>
+<%def name="tm(iso)"><time class="local-time" data-fmt="short" datetime="${iso}">${utc_short(iso)}</time></%def>
+
+<div id="live" data-sig="${hv['status']}|${hv['counts']['total']}|${hv['start_at']}">
+<span class="status${' bad' if status in ('cancelled', 'postponed') else ''}">${status_text.get(status, status)}</span>
+<h1>${hv['name']}</h1>
+<p class="small">Host page. Only you have this link.</p>
+
+<div class="card">
+  <p class="small" style="margin-bottom:2px">Starts</p>
+  <p class="when">${tm(hv['start_at'])}</p>
+% if status in ('waiting', 'checkin'):
+  <span class="countdown" data-to="${hv['start_at']}" data-done="Starting now">${human_left(hv['start_at'])}</span>
+  <p class="small" style="margin:0">Check-in opens ${tm(hv['checkin_opens_at'])}.</p>
+% endif
+</div>
+
+<div class="counts">
+  <div class="count"><b>${counts['total']}</b><span>signed up</span></div>
+  <div class="count"><b>${counts['confirmed']}</b><span>checked in</span></div>
+  <div class="count"><b>${counts['declined'] + counts['no_show']}</b><span>not coming</span></div>
+</div>
+% if status in ('waiting', 'checkin', 'postponed'):
+<p class="small">At least ${hv['min_participants']} people must check in, or the meeting is postponed.
+% if plan:
+  If everyone who signed up checks in, that is ${plan['total_rounds']} ${'round' if plan['total_rounds'] == 1 else 'rounds'}.
+% endif
+</p>
+% endif
+% if status == 'postponed':
+<div class="notice warn">Too few people checked in, so it did not start. Choose a new time below, or start with the people who checked in.</div>
+% endif
+
+% if status == 'opening' and opening:
+<div class="card accent">
+  <h2>The opening is on</h2>
+  <p class="small" style="margin-bottom:2px">Circles are made automatically in</p>
+% if opening['ends_at']:
+  <span class="countdown" data-to="${opening['ends_at']}" data-done="Making the Circles...">${human_left(opening['ends_at'])}</span>
+% endif
+  <p class="small">The opening runs ${opening['minutes']} ${'minute' if opening['minutes'] == 1 else 'minutes'}. People who checked in watch it on their page. You can end it early.</p>
+% if can['start_circles']:
+  <button class="btn btn-primary" type="button" data-host="start_circles"
+          data-confirm="Make the Circles now with the ${counts['confirmed']} people who have checked in? The opening ends for everyone.">Start circles now</button>
+% endif
+</div>
+% endif
+
+% if hv['video']['chosen'] != 'none':
+<div class="card" id="video-card">
+  <h2>Video</h2>
+% if hv['video']['provider'] == 'jitsi':
+  <p style="margin-top:0">Each Circle gets its own video call, ${'in every round' if hv['video']['rounds'] == 'all' else ('in the first round' if hv['video']['rounds'] == 1 else 'in the first ' + str(hv['video']['rounds']) + ' rounds')}. People open it from their personal page. The video room starts by itself shortly before the meeting; it can take about 15 seconds the first time.</p>
+% if hv['video']['link']:
+  <p class="small">Backup link, shown if the room does not start: ${hv['video']['link_host']}</p>
+% endif
+% elif hv['video']['provider'] == 'link':
+  <p style="margin-top:0">Everybody opens your call link (${hv['video']['link_host']}) from their personal page.${' Our own video rooms are not available here, so your link is used instead.' if hv['video']['fallback'] else ''}</p>
+% else:
+  <p style="margin-top:0">There is no video: our own video rooms are not available on this server and no call link was given. People use the written Circle.</p>
+% endif
+</div>
+% endif
+
+% if hv['stuck']:
+<div class="card" id="stuck-list">
+  <h2>People who asked for help</h2>
+  <ul class="sched">
+% for item in hv['stuck']:
+    <li><span>${item['name']}<small>Circle ${item['circle_number'] if item['circle_number'] else '?'}</small></span><span class="tag">${tm(item['at'])}</span></li>
+% endfor
+  </ul>
+  <p class="small" style="margin-top:8px">They pressed "I'm stuck". Open their Circle's page or message everyone below to help.</p>
+</div>
+% endif
+
+% if can['start'] or can['postpone'] or can['cancel'] or can['message']:
+<div class="card accent">
+  <h2>What do you want to do?</h2>
+% if can['start']:
+  <button class="btn btn-primary" type="button" data-host="start"
+          data-confirm="Start now with the ${counts['confirmed']} people who have checked in? Everyone else is left out.">Start now</button>
+% if opening:
+  <p class="small">The opening video starts first. Circles are made when it ends.</p>
+% endif
+% endif
+% if can['postpone']:
+  <details id="postpone-box">
+    <summary>Choose a new time</summary>
+    <label for="new-start" style="margin-top:6px">New start <span class="hint">Everyone has to check in again and gets the new time by message.</span></label>
+    <input id="new-start" type="datetime-local">
+    <p class="error" role="alert" hidden id="postpone-error"></p>
+    <button class="btn" type="button" data-host="postpone" style="margin-top:10px">Save the new time</button>
+  </details>
+% endif
+% if can['message']:
+  <details id="message-box">
+    <summary>Message everyone</summary>
+    <label for="msg-text" style="margin-top:6px">Your message <span class="hint">Sent by email or Telegram to everyone who is signed up.</span></label>
+    <textarea id="msg-text" maxlength="1000"></textarea>
+    <p class="error" role="alert" hidden id="message-error"></p>
+    <p class="ok" role="status" hidden id="message-ok"></p>
+    <button class="btn" type="button" data-host="message" style="margin-top:10px"
+            data-confirm="Send this message to everyone who is signed up?">Send message</button>
+  </details>
+% endif
+% if can['cancel']:
+  <details>
+    <summary>Cancel the meeting</summary>
+    <button class="btn btn-danger" type="button" data-host="cancel" style="margin-top:8px"
+            data-confirm="Cancel this meeting? Everyone is told it is cancelled. This cannot be undone.">Cancel meeting</button>
+  </details>
+% endif
+  <p class="error" role="alert" hidden id="host-error"></p>
+</div>
+% endif
+
+<div class="card">
+  <h2>Invite link</h2>
+  <div class="copybox">
+    <input id="invite-link" type="text" readonly value="${hv['invite_url']}" aria-label="Invite link">
+    <button class="btn" type="button" data-copy="invite-link">Copy</button>
+  </div>
+  <div class="row">
+    <a class="btn" data-share="telegram">Telegram</a>
+    <a class="btn" data-share="whatsapp">WhatsApp</a>
+    <a class="btn" data-share="email">Email</a>
+  </div>
+</div>
+
+<div class="card">
+  <h2>People (${counts['total']})</h2>
+% if hv['members']:
+  <table class="list">
+    <thead><tr><th>Name</th><th>Email</th><th>Status</th></tr></thead>
+    <tbody>
+% for m in hv['members']:
+      <tr>
+        <td>${m['name'] or '(no name)'}</td>
+        <td>${m['email'] or ('Telegram' if 'telegram' in m['channels'] else '')}${' (not confirmed)' if m['email'] and not m['email_verified'] else ''}</td>
+        <td>${person_text.get(m['status'], m['status'])}</td>
+      </tr>
+% endfor
+    </tbody>
+  </table>
+% else:
+  <p>Nobody has signed up yet. Share the invite link to get started.</p>
+% endif
+</div>
+
+<div class="card">
+  <h2>Messages we send</h2>
+  <ul class="sched">
+% for item in hv['schedule']:
+    <li>
+      <span>${event_text.get(item['event'], item['event'])}<small>${tm(item['at'])}</small></span>
+% if item['sent']:
+      <span class="tag good">${item['sent']} sent</span>
+% elif item['due']:
+      <span class="tag">not sent</span>
+% else:
+      <span class="tag">waiting</span>
+% endif
+    </li>
+% endfor
+  </ul>
+  <p class="small" style="margin-top:8px">Each message goes out once per person, by email or Telegram. People only get the messages that are still ahead when they sign up, so "not sent" on a time that has passed is normal.</p>
+</div>
+</div>
