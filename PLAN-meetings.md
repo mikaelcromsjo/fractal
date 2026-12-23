@@ -420,9 +420,13 @@ nothing committed by agents. Reuse everything that exists (meeting_service, guid
 7. End: "what you just saw" summary + button "Make your own meeting" (/m/new) + "Play again".
    If you see a step the owner will want that is missing, add it as an optional step and REPORT it.
 
-**Two versions** (chosen on `/demo`): **Standard**, and **With video call** (same script; the meeting has video provider
-`jitsi`; the Circle page shows "Join your Circle's call" for a demo room; the user is alone in it unless they open the page
-on a second device; say so on the page; Jitsi wakes on demand through the existing heartbeat + cron, ~15 s cold start).
+**Two versions** (chosen on `/demo`): **Standard**, and **With video call** (same script). **Owner decision 2026-12-23: the call
+is FAKED, not real Jitsi.** In the video version the Circle page shows "Join your Circle's call" and opens a **simulated call
+screen**: a Jitsi-looking grid of tiles (the user's own tile with a camera-off silhouette and "You", plus the Circle's other
+people as looping talking-puppet tiles, with name labels), a bottom toolbar (mic, camera, share, hand, hang up) that is
+clickable but does nothing real, and a small honest label "Demo call, simulated". No real Jitsi, no JWT, no wake file, no cron,
+no microphone/camera permission asked, nothing from video.py's real path is used by the demo. The real Jitsi stays as built
+for real meetings and is NOT touched by the demo.
 
 ## Design decisions (orchestrator, by assumption)
 - **A demo is a real meeting** created by a new `services/demo_service.py` with `meta.demo = true` and `meta.demo_version`.
@@ -458,7 +462,7 @@ final-circle text, the two versions wired, tests, **`scripts/simulate_demo.py` t
 versions with the real director endpoint and asserts every screen's state (banner step per stage, proposals locked at half time,
 2 other proposals arrive after the user's, nothing delivered, last-Circle info, purge works)**, docs section in DEPLOY-meetings.md.
 
-## Phase 7 — Puppet opening + Jitsi variant + polish
+## Phase 7 — Puppet opening + fake call screen + polish
 - **Puppet**: project `/srv/apps/speak` (read its CLAUDE.md; DON'T edit that project). Use the real-time web pack
   (`./export_web.py puppet --into <worktree>/app/static/puppet`, size ~1.4 MB; check it is OK to commit, else document how to
   regenerate) and its `web/avatar.js` player (`SpeakAvatar.load`, `avatar.draw(ctx, level, ms, mood, round)`; level from an
@@ -469,8 +473,12 @@ versions with the real director endpoint and asserts every screen's state (banne
   10 s of video, transparent webm; gestures `--wave` at the start, `--point`, `--open`, `--bow` at the end are welcome).
   Autoplay: start only after the user's "I'm coming"/"Watch" click; show a captions line under the puppet (accessibility, and
   for muted phones) and a Skip button. Playing completion enables "Go to my Circle".
-- **Jitsi variant** end to end on the dev stack with ONE real on-demand start of the `fractal-jitsi` stack (allowed only here;
-  stop it again, leave it stopped; the app's own JWT must be accepted: use deploy/jitsi/check-jwt.py as before).
+- **Fake call screen** (replaces the old "Jitsi variant"; the real Jitsi is NOT started or used in Phase 7): built from the
+  puppet. Preferred: the SAME real-time pack in several `<canvas>` tiles (one shared download of the pack; per tile a different
+  mood, blink timing and a pseudo-random "speech level" envelope so tiles take turns talking, a green speaking outline on the
+  tile that talks, different tile background colours, name labels from the Circle's seeded people); fallback: a few pre-rendered
+  looping `speak` webm clips. The page must work on a phone (tiles stack 2 per row), respect prefers-reduced-motion (static
+  frame), stay light on CPU (pause when the tab is hidden), and need no audio. Reuse the narration voice for NOTHING here.
 - Polish: wording read-through for non-technical users, phone layout (no real browser exists: check HTML/CSS by reading and
   by tests), small fixes found by the Phase 6 scripted run.
 
@@ -485,4 +493,4 @@ everybody is heard. Ready? Let's meet your Circle!"
 | Phase | What | Status |
 |---|---|---|
 | 6 | Demo engine, director, content, script | running |
-| 7 | Puppet opening + Jitsi variant + polish | not started |
+| 7 | Puppet opening + FAKE call screen + polish | not started |
