@@ -507,7 +507,7 @@ everybody is heard. Ready? Let's meet your Circle!"
 | Phase | What | Status |
 |---|---|---|
 | 6 | Demo engine, director, content, script | DONE 2026-12-23, verified by orchestrator (619 passed + 1 old error, simulate_demo 435 checks OK both versions; snapshot phase6-demo) |
-| 7 | Puppet opening + FAKE call screen + polish | running |
+| 7 | Puppet opening + FAKE call screen + polish | DONE 2026-12-23, verified by orchestrator (627 passed + 1 old error; simulate_demo 633 checks OK). DEPLOYED to live 2026-12-23 (merge e908d8d); live smoke OK, smoke demo purged; DB snapshot before-demo-deploy-db |
 
 ### Notes from Phase 6 (for the Phase 7 agent)
 - Fake call: route `GET /demo/{slug}/call/{token}` = `demo_call_page` in `routers/demo_router.py`; template `app/templates/demo_call.html`
