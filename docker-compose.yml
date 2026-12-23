@@ -6,6 +6,7 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: fractal
+    restart: unless-stopped   # survive a host reboot (added 2026-11-08)
     ports:
       - "8030:8030"
     volumes:
