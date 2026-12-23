@@ -16,6 +16,9 @@
   <title>${title}</title>
   <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48dGV4dCB5PSIuOWVtIiBmb250LXNpemU9IjkwIj7inYTvuI88L3RleHQ+PC9zdmc+">
   <link rel="stylesheet" href="/static/meetings.css?v=${v}">
+% if demo:
+  <link rel="stylesheet" href="/static/demo.css?v=${v}">
+% endif
 </head>
 <body data-page="${page}" data-now="${now_iso}">
 <main class="wrap">
@@ -25,6 +28,9 @@
 </main>
 <script src="/static/meetings.js?v=${v}"></script>
 ${self.scripts()}
+% if demo:
+<script src="/static/demo_director.js?v=${v}"></script>
+% endif
 </body>
 </html>
 <%def name="scripts()"></%def>

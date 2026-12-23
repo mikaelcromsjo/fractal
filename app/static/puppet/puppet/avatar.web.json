@@ -1,0 +1,561 @@
+{
+ "name": "puppet",
+ "size": 512,
+ "fps": 25,
+ "pivot": [
+  256,
+  410
+ ],
+ "base": "base.webp",
+ "mouth": {
+  "box": [
+   98,
+   180,
+   320,
+   279
+  ],
+  "frames": [
+   {
+    "level": 0.0,
+    "file": "mouth-00.webp"
+   },
+   {
+    "level": 0.125,
+    "file": "mouth-01.webp"
+   },
+   {
+    "level": 0.25,
+    "file": "mouth-02.webp"
+   },
+   {
+    "level": 0.3438,
+    "file": "mouth-03.webp"
+   },
+   {
+    "level": 0.4375,
+    "file": "mouth-04.webp"
+   },
+   {
+    "level": 0.5312,
+    "file": "mouth-05.webp"
+   },
+   {
+    "level": 0.625,
+    "file": "mouth-06.webp"
+   },
+   {
+    "level": 0.7188,
+    "file": "mouth-07.webp"
+   },
+   {
+    "level": 0.8125,
+    "file": "mouth-08.webp"
+   },
+   {
+    "level": 0.9062,
+    "file": "mouth-09.webp"
+   },
+   {
+    "level": 1.0,
+    "file": "mouth-10.webp"
+   }
+  ]
+ },
+ "eyes": {
+  "box": [
+   150,
+   107,
+   219,
+   116
+  ],
+  "closed": "eyes-closed.webp",
+  "half": "eyes-half.webp",
+  "gaze": [
+   {
+    "level": 0.125,
+    "file": "gaze-00.webp"
+   },
+   {
+    "level": 0.25,
+    "file": "gaze-01.webp"
+   },
+   {
+    "level": 0.375,
+    "file": "gaze-02.webp"
+   },
+   {
+    "level": 0.5,
+    "file": "gaze-03.webp"
+   }
+  ],
+  "gazeRight": [
+   {
+    "level": 0.125,
+    "file": "gaze-right-00.webp"
+   },
+   {
+    "level": 0.25,
+    "file": "gaze-right-01.webp"
+   },
+   {
+    "level": 0.375,
+    "file": "gaze-right-02.webp"
+   },
+   {
+    "level": 0.5,
+    "file": "gaze-right-03.webp"
+   }
+  ]
+ },
+ "smile": [
+  "smile-00.webp",
+  "smile-01.webp",
+  "smile-02.webp",
+  "smile-03.webp"
+ ],
+ "oo": [
+  "oo-00.webp",
+  "oo-01.webp",
+  "oo-02.webp"
+ ],
+ "laugh": "laugh.webp",
+ "poses": {
+  "up": [
+   "up-00.webp",
+   "up-01.webp",
+   "up-02.webp",
+   "up-03.webp",
+   "up-04.webp",
+   "up-05.webp",
+   "up-06.webp",
+   "up-07.webp"
+  ],
+  "bow": [
+   "bow-00.webp",
+   "bow-01.webp",
+   "bow-02.webp",
+   "bow-03.webp",
+   "bow-04.webp",
+   "bow-05.webp",
+   "bow-06.webp",
+   "bow-07.webp"
+  ]
+ },
+ "hands": {
+  "open-right": {
+   "file": "hand-open-right.webp",
+   "at": [
+    -91,
+    254
+   ],
+   "pivot": [
+    48,
+    600
+   ]
+  },
+  "open-left": {
+   "file": "hand-open-left.webp",
+   "at": [
+    405,
+    264
+   ],
+   "pivot": [
+    464,
+    600
+   ]
+  },
+  "fist-right": {
+   "file": "hand-fist-right.webp",
+   "at": [
+    -47,
+    284
+   ],
+   "pivot": [
+    55,
+    600
+   ]
+  },
+  "wave-left": {
+   "file": "hand-wave-left.webp",
+   "at": [
+    364,
+    256
+   ],
+   "pivot": [
+    445,
+    615
+   ]
+  },
+  "point-left": {
+   "file": "hand-point-left.webp",
+   "at": [
+    364,
+    266
+   ],
+   "pivot": [
+    445,
+    615
+   ]
+  },
+  "heart": {
+   "file": "hand-heart.webp",
+   "at": [
+    -21,
+    392
+   ],
+   "pivot": [
+    62,
+    695
+   ]
+  },
+  "pray": {
+   "file": "hand-pray.webp",
+   "at": [
+    93,
+    344
+   ],
+   "pivot": [
+    260,
+    715
+   ]
+  },
+  "point-right": {
+   "file": "hand-point-right.webp",
+   "at": [
+    -28,
+    266
+   ],
+   "pivot": [
+    67,
+    615
+   ]
+  },
+  "fist-left": {
+   "file": "hand-fist-left.webp",
+   "at": [
+    404,
+    284
+   ],
+   "pivot": [
+    457,
+    600
+   ]
+  },
+  "wave-right": {
+   "file": "hand-wave-right.webp",
+   "at": [
+    -28,
+    256
+   ],
+   "pivot": [
+    67,
+    615
+   ]
+  }
+ },
+ "gestures": {
+  "smile": {
+   "rise": 0.35,
+   "fall": 0.3
+  },
+  "think": {
+   "rise": 0.45,
+   "fall": 0.45,
+   "silent": true,
+   "up": [
+    0.9,
+    1.5
+   ],
+   "front": [
+    2.6,
+    4.2
+   ]
+  },
+  "bow": {
+   "rise": 0.8,
+   "fall": 0.8,
+   "silent": true,
+   "hands": [
+    "pray"
+   ]
+  },
+  "laugh": {
+   "rise": 0.25,
+   "fall": 0.2,
+   "silent": true
+  },
+  "wave": {
+   "rise": 0.55,
+   "fall": 0.45,
+   "wide": true,
+   "smiles": true,
+   "hands": [
+    "wave-left"
+   ],
+   "swing": 9,
+   "rate": 1.7
+  },
+  "point": {
+   "rise": 0.55,
+   "fall": 0.45,
+   "wide": true,
+   "smiles": true,
+   "hands": [
+    "point-left"
+   ],
+   "swing": 3,
+   "rate": 1.1
+  },
+  "open": {
+   "rise": 0.55,
+   "fall": 0.45,
+   "wide": true,
+   "smiles": true,
+   "hands": [
+    "open-left",
+    "open-right"
+   ],
+   "swing": 2,
+   "rate": 0.7
+  },
+  "feel": {
+   "rise": 0.55,
+   "fall": 0.45,
+   "smiles": true,
+   "hands": [
+    "heart"
+   ],
+   "swing": 1.5,
+   "rate": 0.5
+  },
+  "pray": {
+   "rise": 0.55,
+   "fall": 0.45,
+   "hands": [
+    "pray"
+   ]
+  },
+  "shrug": {
+   "rise": 0.35,
+   "fall": 0.35,
+   "wide": true,
+   "smiles": true,
+   "hands": [
+    "open-left",
+    "open-right"
+   ],
+   "lean": 4,
+   "swing": 3,
+   "rate": 1,
+   "dip": 45,
+   "body": {
+    "rate": 0.5,
+    "tilt": 3,
+    "bounce": 12
+   }
+  },
+  "conduct": {
+   "rise": 0.45,
+   "fall": 0.4,
+   "wide": true,
+   "smiles": true,
+   "hands": [
+    "point-left",
+    "point-right"
+   ],
+   "lean": 3,
+   "swing": 9,
+   "rate": 1,
+   "dip": 50,
+   "body": {
+    "rate": 0.5,
+    "sway": 8,
+    "tilt": 1.5
+   }
+  },
+  "wag": {
+   "rise": 0.4,
+   "fall": 0.4,
+   "wide": true,
+   "smiles": true,
+   "hands": [
+    "point-left"
+   ],
+   "swing": 11,
+   "rate": 2,
+   "body": {
+    "rate": 1,
+    "tilt": 1.5
+   }
+  },
+  "knock": {
+   "rise": 0.4,
+   "fall": 0.4,
+   "wide": true,
+   "smiles": true,
+   "hands": [
+    "fist-right"
+   ],
+   "lean": 8,
+   "swing": 9,
+   "rate": 3,
+   "dip": 20
+  },
+  "drum": {
+   "rise": 0.35,
+   "fall": 0.35,
+   "wide": true,
+   "smiles": true,
+   "hands": [
+    "fist-left",
+    "fist-right"
+   ],
+   "lean": 6,
+   "swing": 4,
+   "rate": 3,
+   "dip": 110,
+   "offset": 0.5,
+   "body": {
+    "rate": 1.5,
+    "bounce": 10
+   }
+  },
+  "jazz": {
+   "rise": 0.3,
+   "fall": 0.4,
+   "wide": true,
+   "smiles": true,
+   "hands": [
+    "wave-left",
+    "wave-right"
+   ],
+   "swing": 6,
+   "rate": 5,
+   "body": {
+    "rate": 0.5,
+    "tilt": 2
+   }
+  },
+  "cheer": {
+   "rise": 0.3,
+   "fall": 0.4,
+   "wide": true,
+   "smiles": true,
+   "hands": [
+    "fist-left",
+    "fist-right"
+   ],
+   "lean": 3,
+   "swing": 3,
+   "rate": 2,
+   "dip": 70,
+   "body": {
+    "rate": 1,
+    "bounce": 20
+   }
+  },
+  "groove": {
+   "rise": 0.4,
+   "fall": 0.4,
+   "wide": true,
+   "smiles": true,
+   "hands": [
+    "open-left",
+    "open-right"
+   ],
+   "lean": 7,
+   "swing": 5,
+   "rate": 1,
+   "dip": 120,
+   "offset": 0.5,
+   "body": {
+    "rate": 1,
+    "sway": 24,
+    "tilt": 4,
+    "bounce": 14
+   }
+  },
+  "disco": {
+   "rise": 0.4,
+   "fall": 0.4,
+   "wide": true,
+   "smiles": true,
+   "hands": [
+    "point-left",
+    "point-right"
+   ],
+   "lean": 4,
+   "swing": 8,
+   "rate": 1,
+   "dip": 230,
+   "offset": 0.5,
+   "body": {
+    "rate": 1,
+    "sway": 20,
+    "tilt": 4,
+    "bounce": 12
+   }
+  },
+  "pump": {
+   "rise": 0.4,
+   "fall": 0.4,
+   "wide": true,
+   "smiles": true,
+   "hands": [
+    "fist-left",
+    "fist-right"
+   ],
+   "lean": 5,
+   "swing": 4,
+   "rate": 1,
+   "dip": 160,
+   "offset": 0.5,
+   "body": {
+    "rate": 1,
+    "sway": 14,
+    "tilt": 3,
+    "bounce": 20
+   }
+  },
+  "roof": {
+   "rise": 0.4,
+   "fall": 0.4,
+   "wide": true,
+   "smiles": true,
+   "hands": [
+    "wave-left",
+    "wave-right"
+   ],
+   "lean": 3,
+   "swing": 2,
+   "rate": 2,
+   "dip": 110,
+   "body": {
+    "rate": 1,
+    "sway": 8,
+    "bounce": 24
+   }
+  },
+  "snake": {
+   "rise": 0.45,
+   "fall": 0.45,
+   "smiles": true,
+   "hands": [
+    "pray"
+   ],
+   "slide": 95,
+   "swing": 5,
+   "rate": 1,
+   "body": {
+    "rate": 1,
+    "sway": -26,
+    "tilt": -3
+   }
+  }
+ },
+ "bowSink": 75,
+ "switch": {
+  "fall": 0.28,
+  "pause": 0.12
+ }
+}

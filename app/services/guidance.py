@@ -18,6 +18,8 @@ Steps (`step` in the answer):
     opening       the opening video is running (watch it on your meeting page)
     write_idea    first half of round 1: write one idea (this also covers "introduce yourself")
     promoted      you were chosen to go on: a new round with the best ideas of earlier Circles
+    final         you are in the LAST Circle (a later round with one single Circle): information only, nobody
+                  writes ideas here; rating, comments and the pick of the most trusted people go on until time is up
     rate          read and rate other people's ideas and comments, progress "4 of 7"
     wait_more     your idea is in and everything so far is rated; more ideas may still arrive
     pick_reps     pick 3 people who speak for you: 1st choice, 2nd, 3rd
@@ -44,7 +46,7 @@ from infrastructure.models import (
     RepresentativeVote, Round, User,
 )
 
-STEPS = ("none", "waiting", "opening", "write_idea", "promoted", "rate", "wait_more", "pick_reps",
+STEPS = ("none", "waiting", "opening", "write_idea", "promoted", "final", "rate", "wait_more", "pick_reps",
          "done", "between", "over")
 REPS_WANTED = 3
 PICK_WORDS = ("1st choice", "2nd choice", "3rd choice")
@@ -67,6 +69,7 @@ class GuideState:
     rep_picks: int = 0                       # how many of the 1st/2nd/3rd choices are given (0-3)
     rep_needed: int = REPS_WANTED            # min(3, other people in the Circle)
     is_meeting: bool = False                 # created by the meeting flow (has a host to ask for help)
+    last_circle: bool = False                # a later round (level > 0) with one single Circle: nothing goes on after it
     video: bool = False                      # the person's Circle has a video call in this round (the banner says where)
 
 
@@ -127,6 +130,25 @@ def guide(state: GuideState, now: Optional[datetime] = None) -> dict:
     picks_left = max(0, s.rep_needed - s.rep_picks)
     fresh = s.rated == 0 and s.rep_picks == 0   # nothing done yet in this round
 
+    # ---- the LAST Circle: information only. Nobody writes ideas here; reading, rating and comments carry on
+    # until time is up, then the most trusted people and the best ideas are collected (the meeting is over).
+    if s.last_circle and s.level > 0:
+        intro = ("This is the last Circle. It holds the best ideas and the most trusted people from all the earlier "
+                 "Circles, and nobody writes new ideas here. Voting and comments go on until the most trusted people "
+                 "and the best ideas are collected.")
+        if s.round_status == "vote" and picks_left > 0:
+            return _answer("final", f"{intro} Pick {picks_left} {'person' if picks_left == 1 else 'people'} you trust most.",
+                           button={"label": "Pick now", "action": "reps"},
+                           progress=_progress(s.rep_picks, s.rep_needed, "picked"), state=s, now=now, show_time=True)
+        if left > 0:
+            return _answer("final", f"{intro} Read and rate what is left. {SKIP_NOTE}",
+                           button={"label": "Read and rate", "action": "rate"},
+                           progress=_progress(s.rated, s.rate_total), state=s, now=now, show_time=True)
+        return _answer("final", f"{intro} You have rated everything so far: add a comment, or wait here for the result.",
+                       button={"label": "Check for new comments", "action": "reload"},
+                       progress=_progress(s.rated, s.rate_total) if s.rate_total else None,
+                       state=s, now=now, show_time=True)
+
     # ---- first half of round 1: write your idea
     if s.level == 0 and s.round_status == "open" and not s.has_proposal:
         return _answer("write_idea", "Say hello to your Circle, then write one idea. One sentence is enough.",
@@ -139,6 +161,19 @@ def guide(state: GuideState, now: Optional[datetime] = None) -> dict:
                        button={"label": "Read and rate", "action": "rate"},
                        progress=_progress(s.rated, s.rate_total) if s.rate_total else None,
                        state=s, now=now, show_time=True)
+
+    # ---- second half ("vote"): picking the people who speak for you comes first; rating the rest can go on after
+    if s.round_status == "vote" and picks_left > 0:
+        words = ", ".join(PICK_WORDS[:s.rep_needed])
+        if s.rep_needed >= REPS_WANTED:
+            ask = f"Half time! New ideas are locked. Pick {REPS_WANTED} people who speak for you: your 1st choice, then your 2nd, then your 3rd."
+        elif s.rep_needed == 1:
+            ask = "Half time! New ideas are locked. Pick the person who speaks for you: tap their name."
+        else:
+            ask = f"Half time! New ideas are locked. Pick {s.rep_needed} people who speak for you ({words})."
+        return _answer("pick_reps", ask + " If you skip this, your Circle chooses without your voice.",
+                       button={"label": "Pick now", "action": "reps"},
+                       progress=_progress(s.rep_picks, s.rep_needed, "picked"), state=s, now=now, show_time=True)
 
     # ---- read and rate (ideas first, then comments: the same order the cards come in)
     if left > 0:
@@ -153,19 +188,6 @@ def guide(state: GuideState, now: Optional[datetime] = None) -> dict:
                        button={"label": "Check for new ideas", "action": "reload"},
                        progress=_progress(s.rated, s.rate_total) if s.rate_total else None,
                        state=s, now=now, show_time=True)
-
-    # ---- second half ("vote"): pick the people who speak for you
-    if picks_left > 0:
-        words = ", ".join(PICK_WORDS[:s.rep_needed])
-        if s.rep_needed >= REPS_WANTED:
-            ask = f"Pick {REPS_WANTED} people who speak for you: your 1st choice, then your 2nd, then your 3rd."
-        elif s.rep_needed == 1:
-            ask = "Pick the person who speaks for you: tap their name."
-        else:
-            ask = f"Pick {s.rep_needed} people who speak for you ({words})."
-        return _answer("pick_reps", ask + " If you skip this, your Circle chooses without your voice.",
-                       button={"label": "Pick now", "action": "reps"},
-                       progress=_progress(s.rep_picks, s.rep_needed, "picked"), state=s, now=now, show_time=True)
 
     return _answer("done", "You are done for this round. Thank you! Wait here: when the round ends, the "
                            "people your Circle chose go on.",
@@ -241,10 +263,12 @@ async def load_state(db: AsyncSession, user_id: int, fractal_id: Optional[int] =
         GroupMember.group_id == group.id, GroupMember.user_id != user_id,
         GroupMember.left_at.is_(None)))).scalar_one()
 
+    groups_in_round = (await db.execute(select(func.count()).select_from(Group).where(
+        Group.round_id == group.round_id))).scalar_one()
     video_on = bool(state["is_meeting"] and video_mod.applies(meta.get("video"), group.level or 0)
                     and (ends is None or ends + video_mod.TOKEN_GRACE > datetime.now(timezone.utc)))
     return GuideState(
-        **state, video=video_on, in_circle=True, round_status=rnd.status, level=group.level or 0, round_ends_at=ends,
+        **state, video=video_on, in_circle=True, last_circle=bool((group.level or 0) > 0 and groups_in_round == 1), round_status=rnd.status, level=group.level or 0, round_ends_at=ends,
         has_proposal=has_proposal, rated=n_props_rated + n_comments_rated, rate_total=n_props + n_comments,
         rep_picks=int(picks), rep_needed=max(0, min(REPS_WANTED, others)),
     )

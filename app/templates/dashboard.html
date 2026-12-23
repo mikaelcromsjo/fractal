@@ -19,6 +19,9 @@
     <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48dGV4dCB5PSIuOWVtIiBmb250LXNpemU9IjkwIj7inYTvuI88L3RleHQ+PC9zdmc+">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <link rel="stylesheet" href="/static/guide_banner.css">
+% if context.get('demo_mode', False):
+    <link rel="stylesheet" href="/static/demo.css">
+% endif
     <style>
 
 /* ===== Representative Vote Card ===== */
@@ -1798,5 +1801,8 @@ if (currentRepPoints == 3) {
 </%text>
 
 <script src="/static/guide_banner.js"></script>
+% if context.get('demo_mode', False):
+<script src="/static/demo_director.js"></script>
+% endif
 </body>
 </html>

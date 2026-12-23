@@ -60,6 +60,7 @@ ${post_button('decline', "I can't make it", 'btn-text')}
     </ol>
   </div>
 </div>
+% if not demo:
 <div id="waiting-practice" data-slot="practice-link">
   <div class="card">
     <h2>Want a look first?</h2>
@@ -67,6 +68,7 @@ ${post_button('decline', "I can't make it", 'btn-text')}
     <a class="btn" id="practice-link" href="${demo_url}" target="_blank" rel="noopener">Open the 2-minute example</a>
   </div>
 </div>
+% endif
 % if video_hint:
 <div id="waiting-video" data-slot="video-test">
   <div class="notice">Your Circle meets on a video call. Test your connection now: use headphones if you can, and when the call opens your browser asks to use your camera and microphone. Press <b>Allow</b>.</div>
@@ -124,6 +126,13 @@ ${post_button('decline', "I can't make it after all", 'btn-text')}
   The whole slot is inside #live, so static/meeting_me.js keeps #live from being swapped while a call is open.
 </%doc>
 <div id="video-slot" data-slot="circle-video">
+% if demo and demo['version'] == 'video':
+  <div class="card call-card" id="demo-call-card">
+    <h2>Talk with your Circle</h2>
+    <p class="small" id="demo-video-note">This demo has a video call for your Circle. The call is only shown here, not real: the other people are made up.</p>
+    <a class="btn btn-primary btn-huge" id="demo-call-link" href="/demo/${mv['slug']}/call/${token}">Join your Circle's call</a>
+  </div>
+% endif
 % if video['enabled'] and video['provider'] == 'jitsi':
   <div class="card call-card" id="call-card" data-provider="jitsi" data-domain="${jitsi_domain}">
     <h2>Talk with your Circle</h2>
@@ -153,13 +162,15 @@ ${post_button('decline', "I can't make it after all", 'btn-text')}
   </div>
 % endif
 </div>
+% if not demo:
 <div id="stuck-box" class="center">
   <form data-action="stuck"><button class="btn btn-text" type="submit">I'm stuck. Ask the host for help</button></form>
   <p class="ok" role="status" hidden id="stuck-ok">We told the host. Someone will help you soon.</p>
   <p class="error" role="alert" hidden id="stuck-error"></p>
 </div>
+% endif
 % if dash:
-<a class="btn btn-primary btn-huge" id="open-circle" href="/app?fractal_id=${dash['fractal_id']}" data-action="open-circle"
+<a class="btn btn-primary btn-huge" id="open-circle" href="/app?fractal_id=${dash['fractal_id']}${'&amp;demo=1' if demo else '' | n}" data-action="open-circle"
    data-web-id="${dash['web_id']}" data-fractal-id="${dash['fractal_id']}">Open my Circle</a>
 % endif
 
@@ -205,7 +216,7 @@ ${post_button('decline', "I can't make it after all", 'btn-text')}
 </div>
 % endif
 
-% if state not in ('cancelled', 'over', 'started', 'no_show'):
+% if state not in ('cancelled', 'over', 'started', 'no_show') and not demo:
 % if not person['has_email']:
 <div class="card" id="email-card">
   <h2>Get reminders by email too</h2>
@@ -225,7 +236,7 @@ ${post_button('decline', "I can't make it after all", 'btn-text')}
 
 <p class="small center" style="margin-top:18px">
   <a href="/m/${mv['slug']}">Meeting page</a> &middot; <a href="/m/${mv['slug']}/event.ics">Add to calendar</a>
-% if stop_path:
+% if stop_path and not demo:
   &middot; <a href="${stop_path}">Stop emails</a>
 % endif
 </p>

@@ -84,7 +84,7 @@ async def collect_facts(db: AsyncSession) -> list:
     facts = []
     for f in rows:
         meta = f.meta or {}
-        if not meta.get("meeting") or video.effective(meta.get("video"))[0] != "jitsi" or f.start_date is None:
+        if not meta.get("meeting") or meta.get("demo") or video.effective(meta.get("video"))[0] != "jitsi" or f.start_date is None:
             continue
         level = ends = None
         if f.status == "open":

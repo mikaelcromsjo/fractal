@@ -41,6 +41,21 @@
 <div class="notice warn">The host is choosing a new time. Sign up now and we will email you when it is set.</div>
 % endif
 
+% if demo:
+<div id="signup-box" class="card accent">
+  <h2>Sign up</h2>
+  <p class="small">This is a demo with made-up people. You only need a name: no email, and nothing is sent.</p>
+  <form id="demo-signup-form" method="post" action="/m/${m['slug']}/signup">
+    <label for="demo-name" style="margin-top:0">Your name <span class="hint">Your Circle sees your first name.</span></label>
+    <input id="demo-name" name="name" type="text" autocomplete="given-name" maxlength="40" value="${form_name or ''}" placeholder="For example: Sam">
+% if form_error:
+    <p class="error" role="alert">${form_error}</p>
+% endif
+    <p id="demo-signup-error" class="error" role="alert" hidden></p>
+    <button id="demo-signup-btn" class="btn btn-primary" type="submit" style="margin-top:16px">Sign me up</button>
+  </form>
+</div>
+% else:
 <div id="sent-box" class="card accent"${'' if signed_email else ' hidden' | n}>
   <h2>Check your email</h2>
   <p>We sent a message to <b id="sent-to">${signed_email or ''}</b>. It can take a minute. Look in your spam folder too.</p>
@@ -77,6 +92,7 @@
   <a class="btn" href="${m['telegram_url']}">Open in Telegram</a>
   <p class="small center">Use Telegram instead of email. Reminders then come as Telegram messages.</p>
 </div>
+% endif
 % else:
 <div class="notice">Sign-up is closed for this meeting.</div>
 % endif

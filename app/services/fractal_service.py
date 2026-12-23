@@ -154,6 +154,23 @@ def is_meeting_fractal(fractal) -> bool:
     return bool(fractal is not None and (fractal.meta or {}).get("meeting"))
 
 
+class ProposalsLocked(ValueError):
+    """New ideas can only be written in the first half of the first round of a meeting (the ideas are
+    locked at half time, and later Circles only read and rate the ideas that moved up)."""
+
+
+async def refuse_late_proposal(db: AsyncSession, fractal_id, round_id) -> None:
+    """Raise ProposalsLocked for a new-flow meeting whose round is no longer the open first round.
+    Old fractals (no meta["meeting"]) are never refused here. The dashboard already hides the button;
+    this makes the server say no as well."""
+    fractal = await get_fractal_repo(db, int(fractal_id))
+    if not is_meeting_fractal(fractal):
+        return
+    rnd = await get_round_repo(db, int(round_id)) if round_id is not None else None
+    if rnd is not None and (rnd.status != "open" or (rnd.level or 0) > 0):
+        raise ProposalsLocked("New ideas are locked: ideas can only be written in the first half of the first round.")
+
+
 def refuse_if_meeting(fractal, action: str = "join") -> None:
     """Raise MeetingManagedError for a new-flow meeting (see above); no-op for old fractals."""
     if not is_meeting_fractal(fractal):
@@ -824,6 +841,7 @@ async def _promote_to_next_round(db: AsyncSession, prev_round_id: int, fractal_i
 # ----------------------------
 async def create_proposal(db: AsyncSession, fractal_id: int, group_id: int, round_id: int,
                                 title: str, body: str, creator_user_id: int):
+    await refuse_late_proposal(db, fractal_id, round_id)
     # send ws to group about new proposal
     await send_message_to_web_app_group(db, group_id, str(creator_user_id), "refresh")
     return await add_proposal_repo(db, fractal_id, group_id, round_id, title, body, creator_user_id)
@@ -1251,65 +1269,19 @@ async def _check_fractals(db: AsyncSession, now: Optional[datetime] = None):
         print(f"   ✓ Found {len(open_rounds)} rounds")
         
         for round_obj in open_rounds:
-            print(f"\n     🔍 Processing round {round_obj.id} (status={round_obj.status})...")
-            
+            await check_round(db, round_obj, now)
+
+        # 3. Demo meetings that are more than a day old are removed (services/demo_service.py). Never raises.
+        try:
+            from services import demo_service  # late import: demo_service imports this module
+            await demo_service.purge_expired(db, now)
+        except Exception as e:
+            print(f"        💥 Demo purge failed: {e}")
             try:
-                fractal = await get_fractal_repo(db, round_obj.fractal_id)
-                if not fractal or not fractal.meta or "round_time" not in fractal.meta:
-                    print(f"        ⏭️ Invalid fractal/meta, skipping")
-                    continue
-                
-                round_time_minutes = int(fractal.meta["round_time"])
-                round_duration = timedelta(minutes=round_time_minutes)
-                half_duration = round_duration / 2
-                
-                round_start = round_obj.started_at
-                half_way_time = round_start + half_duration
-                close_time = round_start + round_duration
-                
-                print(f"        Round time: {round_time_minutes}min ({round_duration})")
-                print(f"        Started: {round_start}")
-                print(f"        Half-way at: {half_way_time}")
-                print(f"        Close at: {close_time}")
-                print(f"        Now: {now}")
-                
-                # Already closed
-                if round_obj.status == "closed":
-#                    print(f"        ✅ Already closed")
-                    continue
-                
-                # PRIORITY 1: Close — any open/vote round past its end time, however
-                # late (e.g. the server was down at close time). It is closed the
-                # normal way, scored and promoted, so the fractal carries on.
-                if round_obj.status in ("open", "vote") and now >= close_time:
-                    if fractal.status == "closed":
-                        # Leftover round in a finished fractal: don't score or promote
-                        print(f"        ⏹️ Fractal already closed - marking round closed only")
-                        await close_round_repo(db, round_obj.id)
-                        continue
-                    late_mins = (now - close_time).total_seconds() / 60
-                    print(f"        🔴 CLOSING ({late_mins:.1f}min after end) - close_last_round")
-                    await close_last_round(db, fractal.id, now=now)
-                    continue
+                await db.rollback()
+            except Exception:
+                pass
 
-                # PRIORITY 2: Half-way. State-based: an "open" round past its half-way
-                # point goes to "vote" (once; also after downtime). Close was handled above.
-                if round_obj.status == "open" and now >= half_way_time:
-                    mins_in = (now - half_way_time).total_seconds() / 60
-                    print(f"        🟡 HALFWAY ({mins_in:.1f}min past) - round_half_way_service")
-                    await round_half_way_service(db, fractal.id)  # → sets "vote"
-                    await db.refresh(round_obj)
-                    continue
-
-                # Active logging
-                elapsed_mins = (now - round_start).total_seconds() / 60
-                print(f"        ⏳ {round_obj.status}: {elapsed_mins:.1f}min / {round_time_minutes}min")
-                
-            except Exception as e:
-                print(f"        💥 Error processing round {round_obj.id}: {e}")
-                import traceback
-                traceback.print_exc()
-        
         print(f"\n{'='*60}")
         print(f"✅ Poll cycle complete")
         print(f"{'='*60}\n")
@@ -1318,6 +1290,68 @@ async def _check_fractals(db: AsyncSession, now: Optional[datetime] = None):
         print(f"\n💥 CRITICAL ERROR in check_fractals: {e}")
         import traceback
         traceback.print_exc()
+
+async def check_round(db: AsyncSession, round_obj, now: datetime):
+    """One poller look at one open/vote round: close it when its time is up, or move it to "vote" at half time.
+    Idempotent. (Was inline in _check_fractals; services/demo_service.py calls it for ONE meeting's round.)"""
+    print(f"\n     🔍 Processing round {round_obj.id} (status={round_obj.status})...")
+
+    try:
+        fractal = await get_fractal_repo(db, round_obj.fractal_id)
+        if not fractal or not fractal.meta or "round_time" not in fractal.meta:
+            print(f"        ⏭️ Invalid fractal/meta, skipping")
+            return
+
+        round_time_minutes = int(fractal.meta["round_time"])
+        round_duration = timedelta(minutes=round_time_minutes)
+        half_duration = round_duration / 2
+
+        round_start = round_obj.started_at
+        half_way_time = round_start + half_duration
+        close_time = round_start + round_duration
+
+        print(f"        Round time: {round_time_minutes}min ({round_duration})")
+        print(f"        Started: {round_start}")
+        print(f"        Half-way at: {half_way_time}")
+        print(f"        Close at: {close_time}")
+        print(f"        Now: {now}")
+
+        # Already closed
+        if round_obj.status == "closed":
+            return
+
+        # PRIORITY 1: Close — any open/vote round past its end time, however
+        # late (e.g. the server was down at close time). It is closed the
+        # normal way, scored and promoted, so the fractal carries on.
+        if round_obj.status in ("open", "vote") and now >= close_time:
+            if fractal.status == "closed":
+                # Leftover round in a finished fractal: don't score or promote
+                print(f"        ⏹️ Fractal already closed - marking round closed only")
+                await close_round_repo(db, round_obj.id)
+                return
+            late_mins = (now - close_time).total_seconds() / 60
+            print(f"        🔴 CLOSING ({late_mins:.1f}min after end) - close_last_round")
+            await close_last_round(db, fractal.id, now=now)
+            return
+
+        # PRIORITY 2: Half-way. State-based: an "open" round past its half-way
+        # point goes to "vote" (once; also after downtime). Close was handled above.
+        if round_obj.status == "open" and now >= half_way_time:
+            mins_in = (now - half_way_time).total_seconds() / 60
+            print(f"        🟡 HALFWAY ({mins_in:.1f}min past) - round_half_way_service")
+            await round_half_way_service(db, fractal.id)  # → sets "vote"
+            await db.refresh(round_obj)
+            return
+
+        # Active logging
+        elapsed_mins = (now - round_start).total_seconds() / 60
+        print(f"        ⏳ {round_obj.status}: {elapsed_mins:.1f}min / {round_time_minutes}min")
+
+    except Exception as e:
+        print(f"        💥 Error processing round {round_obj.id}: {e}")
+        import traceback
+        traceback.print_exc()
+
 
 async def round_half_way_service(db, fractal_id: int):
     """

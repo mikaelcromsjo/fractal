@@ -3,7 +3,7 @@
 from typing import List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
-from sqlalchemy import update, delete, func
+from sqlalchemy import update, delete, func, or_
 from infrastructure.models import (
     User, Fractal, FractalMember, Group, GroupMember, Proposal, Comment,
     ProposalVote, CommentVote, Round, RepresentativeSelection, RepresentativeVote, QueueItem, 
@@ -775,10 +775,17 @@ async def set_active_fractal_repo(db: AsyncSession, user_id: int, fractal_id: in
     user = result.scalar_one()  # get the single updated Round object
     return user
     
+def exclude_demo(query):
+    """Leave the demo meetings (meta.demo, see services/demo_service.py) out of a Fractal query.
+    Every list or count of fractals that people or the old dashboard see must go through this."""
+    flag = Fractal.meta["demo"].as_string()
+    return query.where(or_(flag.is_(None), flag != "true"))
+
+
 async def get_open_fractals_repo(db, now: datetime):
     """Return all open fractals whose start date has already passed."""
     result = await db.execute(
-        select(Fractal)
+        exclude_demo(select(Fractal))
         .where(Fractal.status == "open")
     )
     return result.scalars().all()
@@ -790,7 +797,7 @@ async def get_waiting_fractals_repo(db, now: datetime):
     The caller decides if start_date has passed.
     """
     result = await db.execute(
-        select(Fractal)
+        exclude_demo(select(Fractal))
         .where(Fractal.status == "waiting")
         .order_by(Fractal.start_date.asc())
     )
@@ -817,7 +824,7 @@ async def get_fractals_repo(db):
     and have a start_date in the future.
     """
     result = await db.execute(
-        select(Fractal)
+        exclude_demo(select(Fractal))
         .order_by(Fractal.start_date.asc())
     )
     return result.scalars().all()

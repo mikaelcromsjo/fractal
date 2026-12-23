@@ -1,0 +1,58 @@
+/* The simulated call of the demo (templates/demo_call.html, static/demo_call.js). Looks like a video call: near-black
+   page, rounded tiles with a name at the bottom left, a green outline on whoever is talking, a round toolbar at the
+   bottom. Phone first: two tiles per row. Every class starts with dc-. */
+.dc {
+  position: fixed; inset: 0; z-index: 2147482000; overflow-y: auto; background: #040404; color: #fff;
+  font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+.dc-top { position: fixed; left: 0; right: 0; top: 0; z-index: 3; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center;
+  padding: 8px 12px; background: linear-gradient(#040404 70%, rgba(4, 4, 4, 0)); }
+.dc-sim { background: #f2c35f; color: #1b1300; font-weight: 700; font-size: 13px; padding: 3px 10px; border-radius: 12px; }
+.dc-note { font-size: 13px; color: #aab4bd; }
+.dc-grid {
+  display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start;
+  max-width: 1100px; margin: 0 auto; padding: 88px 8px 110px;
+}
+@media (min-width: 700px) { .dc-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; } }
+.dc-tile {
+  position: relative; aspect-ratio: 4 / 3; border-radius: 8px; overflow: hidden; background: #1d2a36;
+  outline: 3px solid transparent; outline-offset: -3px; transition: outline-color .15s;
+}
+.dc-puppet:nth-child(6n+1) { background: radial-gradient(circle at 50% 30%, #4a6a8a, #22364b); }
+.dc-puppet:nth-child(6n+2) { background: radial-gradient(circle at 50% 30%, #6a8a5a, #2c4026); }
+.dc-puppet:nth-child(6n+3) { background: radial-gradient(circle at 50% 30%, #8a6a5a, #44281f); }
+.dc-puppet:nth-child(6n+4) { background: radial-gradient(circle at 50% 30%, #7a5a8a, #36264a); }
+.dc-puppet:nth-child(6n+5) { background: radial-gradient(circle at 50% 30%, #5a8a8a, #1f4444); }
+.dc-puppet:nth-child(6n+6) { background: radial-gradient(circle at 50% 30%, #8a8a5a, #444a1f); }
+.dc-canvas { display: block; width: 100%; height: 100%; }
+.dc-tile.dc-speaking { outline-color: #3ddc84; }
+.dc-name {
+  position: absolute; left: 6px; bottom: 6px; max-width: calc(100% - 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: 2px 8px; border-radius: 4px; background: rgba(0, 0, 0, .6); font-size: 13px;
+}
+.dc-speaking .dc-name { background: #1f7a4a; }
+.dc-you { background: #26303a; display: flex; align-items: center; justify-content: center; }
+.dc-silhouette { width: 46%; max-width: 110px; fill: #7d8b97; background: #3a4753; border-radius: 50%; padding: 6%; }
+.dc-hand { position: absolute; left: 8px; top: 6px; font-size: 26px; line-height: 1; animation: dc-wave .6s ease-in-out 3; }
+.dc-you.dc-handup { outline-color: #f2c35f; }
+@keyframes dc-wave { 0%, 100% { transform: rotate(-12deg); } 50% { transform: rotate(14deg); } }
+.dc-toast {
+  position: fixed; left: 50%; bottom: 88px; z-index: 5; transform: translateX(-50%); max-width: calc(100% - 24px);
+  padding: 10px 16px; border-radius: 10px; background: #263544; color: #fff; text-align: center; box-shadow: 0 4px 16px rgba(0, 0, 0, .5);
+}
+.dc-bar {
+  position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 4; transform: translateX(-50%);
+  display: flex; gap: 10px; padding: 8px 12px; border-radius: 14px; background: #1b2530; box-shadow: 0 4px 20px rgba(0, 0, 0, .6);
+}
+.dc-btn {
+  display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; border: 0; border-radius: 10px;
+  background: #2f3d4a; color: #fff; cursor: pointer; font-size: 24px; text-decoration: none; padding: 0;
+}
+.dc-btn:hover { background: #3a4b5b; }
+.dc-btn:focus-visible { outline: 3px solid #5fd4e8; outline-offset: 2px; }
+.dc-btn[aria-pressed="true"] { background: #f2c35f; color: #1b1300; }
+.dc-btn svg { width: 26px; height: 26px; fill: currentColor; }
+.dc-btn .dc-slash { stroke: #ff6b60; stroke-width: 2.4; fill: none; }
+.dc-leave { background: #d93a3a; }
+.dc-leave:hover { background: #ee4a4a; }
+@media (prefers-reduced-motion: reduce) { .dc-hand { animation: none; } .dc-tile { transition: none; } }

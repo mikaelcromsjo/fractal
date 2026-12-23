@@ -14,6 +14,10 @@
   An adapter raises Undeliverable for permanent failures (row is kept: no retry).
   Pass dedupe=False for one-off messages (the host's "message everyone").
 * Test users (numeric Telegram ids 20000-299999) are never contacted on any channel.
+* DEMO GUARD: a demo meeting (meta["demo"], services/demo_service.py) never delivers anything, on any channel, whatever
+  the settings (SMTP configured or not). Its messages are only recorded in notification_log with channel "demo"
+  (that is what makes the poller's reminders idempotent, and what the demo shows as "the reminders that would have
+  gone out"). People whose telegram_id starts with "demo-" are never contacted either, in any meeting.
 * Results: {user_id: {channel: "sent" | "duplicate" | "failed" | "undeliverable"}}.
   Nothing here logs email addresses, tokens or message bodies.
 """
@@ -33,7 +37,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from config.settings import settings
-from infrastructure.models import Contact, NotificationLog, Outbox, User
+from infrastructure.models import Contact, Fractal, NotificationLog, Outbox, User
 from services import tokens
 from services.messages import EventSpec, Message, event_spec, one_line, render
 
@@ -64,6 +68,14 @@ def numeric_telegram_id(user) -> Optional[int]:
 
 def is_test_user(user) -> bool:
     return numeric_telegram_id(user) in TEST_USER_ID_RANGE
+
+
+DEMO_CHANNEL = "demo"      # notification_log channel of a message a demo meeting did NOT send
+DEMO_ID_PREFIX = "demo-"   # telegram_id of every person a demo makes (seeded people and the visitor)
+
+
+def is_demo_user(user) -> bool:
+    return str(getattr(user, "telegram_id", None) or "").startswith(DEMO_ID_PREFIX)
 
 
 def normalize_email(raw) -> Optional[str]:
@@ -331,9 +343,21 @@ async def notify(
     per_user = per_user or {}
     recipients = await _load_recipients(db, user_ids, fractal_id)
     results: Dict[int, Dict[str, str]] = {}
+    fractal = await db.get(Fractal, fractal_id)
+    demo = bool(fractal is not None and (fractal.meta or {}).get("demo"))
 
     for user_id, recipient in recipients.items():
         if is_test_user(recipient.user):
+            continue
+        if demo:
+            # Hard guard: no adapter is even asked. Only the record that "this would have been sent".
+            if dedupe:
+                won = await _claim(db, fractal_id, user_id, event, DEMO_CHANNEL)
+                results[user_id] = {DEMO_CHANNEL: "suppressed" if won else "duplicate"}
+            else:
+                results[user_id] = {DEMO_CHANNEL: "suppressed"}
+            continue
+        if is_demo_user(recipient.user):
             continue
         message = None
         for adapter in adapters:

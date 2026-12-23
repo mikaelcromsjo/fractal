@@ -9,8 +9,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from typing import Optional
 import asyncio
+import mimetypes
 
-from routers import fractal_routers, meetings_router, meeting_pages, guidance_router
+from routers import fractal_routers, meetings_router, meeting_pages, guidance_router, demo_router
 from services import logredact
 from services.httpguard import MeetingHeadersMiddleware
 from config.settings import settings
@@ -164,6 +165,9 @@ STATIC_DIR = "/app/static"  # inside your Docker container
 # make sure the folder exists
 os.makedirs(STATIC_DIR, exist_ok=True)
 
+# The slim Docker image's type table does not know WebP (the demo puppet's pictures): without this they go out as
+# application/octet-stream.
+mimetypes.add_type("image/webp", ".webp")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 # Security headers and a body-size limit for the meeting pages and API (see services/httpguard.py).
@@ -181,8 +185,10 @@ app.add_middleware(
 app.include_router(fractal_routers.router, prefix="/api/v1/fractals", tags=["fractals"])
 app.include_router(meetings_router.router, prefix="/api/v1/meetings", tags=["meetings"])
 app.include_router(guidance_router.router, prefix="/api/v1/guidance", tags=["guidance"])
+app.include_router(demo_router.api, prefix="/api/v1/demo", tags=["demo"])
 # The human pages (/m/new, /m/<slug>, ...): no prefix, they are the links people share.
 app.include_router(meeting_pages.router, include_in_schema=False)
+app.include_router(demo_router.pages, include_in_schema=False)   # /demo
 
 # Host/attendee/verify links carry a secret in the path: keep it out of the access log.
 logredact.install()
@@ -204,6 +210,7 @@ async def index(request: Request):
 async def web_app_entry(
     request: Request,
     fractal_id: Optional[str] = Query(None, description="Fractal id or name to join/view"),
+    demo: Optional[str] = Query(None, description="1 = the Circle page of a demo (adds the demo guide bar)"),
 ):
     """Standalone (non-Telegram) web app entry point — same dashboard.html,
     rendered in web_mode so it authenticates via a browser-generated guest id
@@ -215,6 +222,7 @@ async def web_app_entry(
         default_name="Guest",
         settings=settings,
         web_mode=True,
+        demo_mode=(demo == "1"),
     )
     return HTMLResponse(html)
 

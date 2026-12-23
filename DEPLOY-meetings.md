@@ -288,3 +288,116 @@ Until then the Circle's discussion in a meeting is only as private as the guessa
 - The hosts see attendees' email addresses and names on the host page (by design). The `outbox` table keeps full mail bodies (with personal links)
   when `SMTP_HOST` is empty; with SMTP set nothing is stored.
 - `PLAN-meetings.md` and `deploy/` are untracked in the main checkout until you commit them.
+
+---
+
+## 11. Demo (try the whole meeting in five minutes, nothing is sent)
+
+**What it is.** A visitor opens `/demo`, picks "Standard" or "With video call", and plays a whole meeting alone: sign up with a
+name, skip ahead two weeks, check in, write one idea, see ideas arrive from 11 made-up people (a lighthouse theme, warm and
+silly, in English), rate, jump to half time, pick 3 people, get promoted to the last Circle, collect the result. A floating bar
+("Step N of 10", one big button) guides it. The made-up people act through the SAME service functions real users use. The meeting
+is a real meeting row (`meta.demo = true`), so the real schedule, Circles, half time and scoring run for it.
+
+**URLs.** `/demo` (start page), `POST /demo/start` (the same button without JavaScript), `/m/<slug>` (invite, name only),
+`/m/<slug>/me/<token>` (personal page), `/app?fractal_id=<id>&demo=1` (the Circle page with the bar),
+`/api/v1/demo/...` (start, signup, state, step), `/demo/<slug>/call/<token>` (the simulated call of the video version).
+The script that plays it over HTTP: `scripts/simulate_demo.py` (dev stack only).
+
+**Video version.** The call is SIMULATED. The demo meeting has no Jitsi provider, no JWT and never writes the wake file
+(`video_wake` skips demo meetings). The "Join your Circle's call" button opens `templates/demo_call.html`: a Jitsi-looking grid of silent, moving puppet tiles (see
+"The puppet" below), labelled "Demo call, simulated". No microphone or camera is asked for and nothing makes a sound.
+
+**Nothing is sent.** `services/notify.py` checks `meta.demo` first: no adapter (Telegram, email, web) is asked, the outbox is not
+written, SMTP is never called. Only a record with channel `demo` goes into `notification_log` ("this would have been sent"). Demo
+people have no contact addresses and `demo-` Telegram ids; the email sign-up routes refuse a demo with 409. Checked with SMTP
+configured (`tests/test_demo_guards.py`) and in `scripts/simulate_demo.py` (outbox unchanged, every record channel `demo`).
+
+**Limits.** At most 30 demos alive at once (the start page then says it is busy, HTTP 503); 5 starts per IP per hour
+(`DEMO_START_PER_HOUR` in the environment changes it; the in-memory counters reset when the app restarts).
+
+**Purge.** The poller removes every demo 24 hours after it was made (step 3 of the poller tick, `demo_service.purge_expired`),
+with its made-up people, the visitor, Circles, rounds, ideas, comments, votes and notification records. Old fractals and real
+meetings are never touched. Demos never appear in the old fractal lists or counts.
+
+**See demos in the live database (read-only):**
+
+```sh
+docker exec fractal_db psql -U fractal_user test_fractal_db -c \
+  "select count(*) as demos from fractals where meta->>'demo' = 'true'; select count(*) as demo_users from users where other_id like 'demo:%';"
+```
+
+**Remove ALL demo data now** (also safe to run twice; it only deletes meetings flagged `demo` and users `demo:<id>`):
+
+```sh
+docker exec fractal python - <<'PY'
+import asyncio
+from sqlalchemy import select
+from infrastructure.db.session import AsyncSessionLocal
+from infrastructure.models import Fractal
+from services import demo_service
+async def main():
+    async with AsyncSessionLocal() as db:
+        ids = [f.id for f in (await db.execute(select(Fractal))).scalars().all() if (f.meta or {}).get("demo")]
+        for i in ids:
+            await demo_service.purge_demo(db, i)
+        print("removed demos:", len(ids))
+asyncio.run(main())
+PY
+```
+
+To switch the demo off without deleting code: remove the `/demo` router lines in `app/main.py`; the poller's purge step then still
+cleans up old demos until none are left.
+
+### The puppet (opening and call screen)
+
+**What uses it.** Both versions: the opening after "Start the meeting" (`window.FMDemo.renderOpening` in `static/demo_director.js`:
+the puppet speaks a narration, its mouth follows the loudness of the voice through an AnalyserNode, mood gestures at fitting
+words, timed captions underneath, a Skip button; `demo_service._opening()` sends the data). Video version only: the call screen
+(`templates/demo_call.html`, `static/demo_call.js`, `static/demo_call.css`; data `demo_service.call_info()`), where several
+puppets share one loop on one clock, with NO sound; the plan is plain data in `static/demo/choreography.json` (who talks, who
+reacts, who laughs, when; edit freely, the file explains itself).
+
+**Files (all committed; sizes of the 2026-12-23 export).**
+
+| Path | What | Size |
+|---|---|---|
+| `app/static/puppet/avatar.js` | the real-time player of the `speak` project (`SpeakAvatar.load`, `avatar.draw(ctx, level, ms, mood, round)`) | 17 KB |
+| `app/static/puppet/puppet/` | the pack: 57 small WebP pictures + `avatar.web.json` (mouths, eyes, smiles, hands, poses) | 1.6 MB |
+| `app/static/demo/opening.mp3` | the narration, one English voice, mono 24 kHz 48 kbit/s, about 40 s | 237 KB |
+| `app/static/demo/opening.json` | timed captions and the puppet's moods for the narration | 2 KB |
+| `app/static/demo/choreography.json` | the call's loop (24 s, 6 seats) | 3 KB |
+
+**Regenerate the pack** (needs the `speak` project at `/srv/apps/speak`; it only reads from it and writes here):
+
+```sh
+cd /srv/apps/speak && ./export_web.py puppet --into /srv/apps/fractal/<worktree>/app/static/puppet
+```
+
+This writes `puppet/avatar.js` and the pack in `puppet/puppet/`. After a new export, look at the call screen once: the call
+copies the player's moving parts so that all tiles share one set of pictures (`another()` in `static/demo_call.js`); if the player's
+fields change, it falls back to one copy of the pictures per tile (works, but uses more memory).
+
+**Regenerate the narration** (once, by hand; not at run time): `scripts/make_demo_narration.py` (its header has the exact
+steps: download the Piper voice model, then run it). Edit the words, captions and gestures in `LINES` there. It rewrites
+`opening.mp3` and `opening.json`. Voice: Piper (MIT licence, free, runs on this machine, no account, no cost per use) with the
+public English voice `en_US-ljspeech-high`, trained on the LJ Speech recordings, which are in the PUBLIC DOMAIN (so the audio
+may be used and shared freely). The model files (63-114 MB) are not in the repo. Kokoro (the talk project's TTS) was not
+running and other projects' services are not started for this; espeak-ng is not installed; Piper sounded the most natural
+that was available here.
+
+**Caching.** `services/httpguard.py` sends `Cache-Control` for these files: URLs asked for with `?v=<mtime>` (the page adds it:
+player, narration, choreography, demo scripts and styles) are kept for a year; the pack's pictures are kept for a week (the
+player builds their URLs, so they carry no version: after a new export they can be stale for a visitor for up to a week).
+A missing file is a plain 404 and is never cached.
+
+**Security.** `media-src 'self'` is added to the Content-Security-Policy of demo pages only (the voice file); `script-src` stays
+`'self'`, no `blob:`. Names and captions are only ever set with `textContent`; the templates escape names.
+
+**If something does not play.** No sound (autoplay blocked, a muted phone, a failed download, "reduce motion"): the opening
+shows the captions on a timer, the puppet "talks" without a voice, and a "Tap to hear the welcome" button appears when sound
+was blocked. Skip always works. The opening can never block the visitor from continuing.
+
+**Checked here and not checked.** Everything above ran in headless Chromium on the dev stack (voice decoded and played on the
+audio clock, captions, gestures, tiles, hand, layouts at 390 px and 1100 px, reduced motion, blocked sound). Real phones (iPhone
+silent switch, Android Chrome autoplay, low-end CPU) were not tried: do that once before showing the demo to people.
