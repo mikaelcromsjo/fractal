@@ -1,0 +1,12 @@
+<%inherit file="meeting_base.html"/>
+<div class="card accent center">
+  <div class="big-check">&#9989;</div>
+  <h1>You're in</h1>
+  <p class="lead">Thank you. Your email is confirmed and we will send you reminders.</p>
+% if me_path:
+  <p>In the last hour before the start, open your personal page and press <b>"I'm coming"</b>. Only people who check in are put into Circles.</p>
+  <a class="btn btn-primary" href="${me_path}">Open my page</a>
+% else:
+  <p>You can close this page. We will write to you before the meeting.</p>
+% endif
+</div>

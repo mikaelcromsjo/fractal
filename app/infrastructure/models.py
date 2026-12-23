@@ -83,6 +83,11 @@ class Fractal(Base):
     settings = Column(JSONB, default=dict)
     created_at = Column(DateTime(timezone=True), default=func.now())
     meta = Column(JSON, default=dict)
+    # Public id in invite links (/m/<slug>); numeric ids stay internal.
+    # NULL only for rows created before the column existed (backfilled on start).
+    slug = Column(String(16), unique=True, index=True, nullable=True)
+    # The person who set up the meeting (nullable: older fractals have none).
+    host_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
 
     # Private relationships
     """
@@ -101,6 +106,10 @@ class FractalMember(Base):
     joined_at = Column(DateTime(timezone=True), default=func.now())
     left_at = Column(DateTime(timezone=True), nullable=True)
     role = Column(String(50), default="member")
+    # signed_up (default) | confirmed (checked in) | declined | no_show
+    # Only `confirmed` members are sorted into Circles.
+    status = Column(String(20), default="signed_up", server_default="signed_up", nullable=False)
+    confirmed_at = Column(DateTime(timezone=True), nullable=True)
 
 """
     # Private relationships
@@ -305,3 +314,65 @@ class RoundTree(Base):
     fractal_id = Column(Integer, ForeignKey("fractals.id"), index=True)
     tree = Column(JSONB, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+# ----------------------------
+# Meetings: contacts, notification log, outbox
+# ----------------------------
+class Contact(Base):
+    """A way to reach a person: kind is "email" or "telegram".
+    Email contacts are only used for reminders once verified_at is set."""
+    __tablename__ = "contacts"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    kind = Column(String(20), nullable=False)
+    address = Column(String(320), nullable=False)
+    verified_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    # When the last "please confirm" mail went to this (unverified) address. Limits how often a stranger can
+    # make us mail a third party: one per hour (meeting_service.may_send_confirmation).
+    confirm_mail_at = Column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (UniqueConstraint("user_id", "kind", "address", name="uq_contact_user_kind_address"),)
+
+
+class NotificationLog(Base):
+    """One row per message already sent. The unique key is what makes the
+    poller safe to run twice: whoever inserts the row first sends the message."""
+    __tablename__ = "notification_log"
+    id = Column(Integer, primary_key=True)
+    fractal_id = Column(Integer, ForeignKey("fractals.id"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    kind = Column(String(50), nullable=False)
+    channel = Column(String(20), nullable=False)
+    sent_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("fractal_id", "user_id", "kind", "channel", name="uq_notification_once"),
+    )
+
+
+class Outbox(Base):
+    """Emails written here instead of being sent when SMTP_HOST is empty
+    (dev / test mode). sent_at stays NULL for those."""
+    __tablename__ = "outbox"
+    id = Column(Integer, primary_key=True)
+    to_address = Column(String(320), nullable=False)
+    subject = Column(String(500), nullable=False)
+    body_text = Column(Text, nullable=False)
+    body_html = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    sent_at = Column(DateTime(timezone=True), nullable=True)
+    error = Column(Text, nullable=True)
+
+
+class HelpRequest(Base):
+    """A person pressed "I'm stuck" in a meeting. The host page lists the recent ones;
+    the newest row per person is also what rate-limits the button."""
+    __tablename__ = "help_requests"
+    id = Column(Integer, primary_key=True)
+    fractal_id = Column(Integer, ForeignKey("fractals.id"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    circle_number = Column(Integer, nullable=True)
+    round_level = Column(Integer, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)

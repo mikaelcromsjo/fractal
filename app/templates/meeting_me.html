@@ -1,0 +1,232 @@
+<%inherit file="meeting_base.html"/>
+<%def name="scripts()">
+<script type="application/json" id="page-data">${page_data | n}</script>
+<script src="/static/meeting_me.js?v=${v}"></script>
+</%def>
+<%
+    person, meet, circle, dash, checkin = mv['person'], mv['meeting'], mv['circle'], mv['dashboard'], mv['checkin']
+    video = mv['video']
+    opening = mv['opening']
+    state = mv['ui_state']
+    first = (person['name'] or '').split()[0] if (person['name'] or '').split() else ''
+%>
+<%def name="when(iso, text, hm)"><time class="local-time" datetime="${iso}">${text}</time><span class="utc-small small" hidden> (${hm} UTC)</span></%def>
+<%def name="post_button(action, label, css)"><form method="post" action="/m/${mv['slug']}/me/${token}/${action}" data-action="${action}"><button class="btn ${css}" type="submit">${label}</button></form></%def>
+
+<div id="live" data-sig="${mv['ui_sig']}" data-state="${state}">
+<h1>${mv['name']}</h1>
+% if first:
+<p class="small">Hello ${first}</p>
+% endif
+
+% if state == 'before':
+<span class="status">You are signed up</span>
+<div class="card">
+  <p class="small" style="margin-bottom:2px">Check-in opens</p>
+  <p class="when">${when(meet['checkin_opens_at'], times['opens_text'], times['opens_hm'])}</p>
+  <span class="countdown" data-to="${meet['checkin_opens_at']}" data-done="Check-in is open">${human_left(meet['checkin_opens_at'])}</span>
+  <p>Come back to this page then and press <b>"I'm coming"</b>. That is how we know who to put in a Circle. We will also remind you.</p>
+  <p class="small" style="margin:0">The meeting starts ${when(meet['start_at'], times['start_text'], times['start_hm'])}.</p>
+</div>
+
+% elif state == 'checkin':
+<span class="status good">Check-in is open</span>
+<p class="lead">Press the big button so we put you in a Circle when it starts.</p>
+${post_button('confirm', "I'm coming", 'btn-primary btn-huge')}
+${post_button('decline', "I can't make it", 'btn-text')}
+<div class="card">
+  <p class="small" style="margin-bottom:2px">Starts in</p>
+  <span class="countdown" data-to="${meet['start_at']}" data-done="Starting now">${human_left(meet['start_at'])}</span>
+  <p class="small" style="margin:0">${when(meet['start_at'], times['start_text'], times['start_hm'])}. Check-in closes 5 minutes after the start.</p>
+</div>
+
+% elif state == 'waiting':
+<div class="center"><div class="big-check">&#9989;</div></div>
+<h2 class="center">You are checked in</h2>
+<div class="card accent center">
+  <p class="small" style="margin-bottom:2px">The meeting starts in</p>
+  <span class="countdown" data-to="${meet['start_at']}" data-done="Starting now">${human_left(meet['start_at'])}</span>
+  <p class="small" style="margin:0">${when(meet['start_at'], times['start_text'], times['start_hm'])}</p>
+  <p style="margin-top:12px">Keep this page open. When it starts, your Circle shows up here by itself.</p>
+</div>
+<div id="waiting-howto" data-slot="how-it-works">
+  <div class="card">
+    <h2>How this works</h2>
+    <ol class="steps">
+      <li><b>You join a small Circle</b> of about ${meet['group_size']} people${' after a short opening video' if meet['has_opening'] else ''}.</li>
+      <li><b>Write one idea.</b> One sentence is enough. Then read the other ideas and rate them.</li>
+      <li><b>Pick 3 people who speak for you:</b> your 1st choice, your 2nd and your 3rd.</li>
+      <li><b>The people chosen go on</b> to meet the other Circles, until one shared result is left. You will see it here.</li>
+    </ol>
+  </div>
+</div>
+<div id="waiting-practice" data-slot="practice-link">
+  <div class="card">
+    <h2>Want a look first?</h2>
+    <p class="small">A 2-minute example of what a finished meeting looks like. Nothing you do there counts for this meeting.</p>
+    <a class="btn" id="practice-link" href="${demo_url}" target="_blank" rel="noopener">Open the 2-minute example</a>
+  </div>
+</div>
+% if video_hint:
+<div id="waiting-video" data-slot="video-test">
+  <div class="notice">Your Circle meets on a video call. Test your connection now: use headphones if you can, and when the call opens your browser asks to use your camera and microphone. Press <b>Allow</b>.</div>
+</div>
+% endif
+% if checkin['can_decline']:
+${post_button('decline', "I can't make it after all", 'btn-text')}
+% endif
+
+% elif state == 'opening':
+<span class="status good">The opening is live</span>
+<div class="card accent">
+% if opening and opening['embed']:
+  <div class="video-frame">
+    <iframe id="opening-frame" src="${opening['embed']['src']}" title="Opening: ${mv['name']}"
+            allow="${iframe_allow}" allowfullscreen sandbox="${iframe_sandbox}"
+            referrerpolicy="${iframe_referrer}" loading="eager"></iframe>
+  </div>
+  <p class="small">If the picture does not start, press play. Nothing to install.
+    <a href="${opening['embed']['watch_url']}" target="_blank" rel="noopener noreferrer">Open it in a new tab</a>.</p>
+% else:
+  <p class="lead">The opening is running. Your host will tell you where to watch.</p>
+% endif
+% if opening and opening['ends_at']:
+  <p class="small" style="margin-bottom:2px">Your Circle is made in</p>
+  <span class="countdown" data-to="${opening['ends_at']}" data-done="Making your Circle...">${human_left(opening['ends_at'])}</span>
+% endif
+  <p style="margin:0">Keep this page open. When the opening ends, your Circle shows up here by itself.</p>
+</div>
+
+% elif state == 'starting':
+<span class="status good">Starting</span>
+<div class="card accent">
+  <p class="lead">You are checked in. Your Circle is being made. This page updates by itself.</p>
+</div>
+
+% elif state == 'started':
+<span class="status good">Started</span>
+<div class="card accent">
+  <p class="circle-no">Your Circle: ${circle['circle_number']} of ${circle['circle_count']}</p>
+% if circle['others']:
+  <p>You are with <span class="names">${', '.join(circle['others'])}</span>.</p>
+% else:
+  <p>You are on your own in this Circle for now.</p>
+% endif
+% if circle['round_ends_at']:
+  <p class="small" style="margin-bottom:2px">This round ends</p>
+  <p class="when">${when(circle['round_ends_at'], times['ends_text'], times['ends_hm'])}</p>
+  <span class="countdown" data-to="${circle['round_ends_at']}" data-done="The round is over">${human_left(circle['round_ends_at'])}</span>
+% endif
+</div>
+<%doc>
+  The call. `video` comes from member_view (never holds a token): the JWT is fetched by static/meeting_me.js when
+  the person presses the button (POST .../me/<token>/video) and lives only in memory and in the "open in a new tab" link.
+  The whole slot is inside #live, so static/meeting_me.js keeps #live from being swapped while a call is open.
+</%doc>
+<div id="video-slot" data-slot="circle-video">
+% if video['enabled'] and video['provider'] == 'jitsi':
+  <div class="card call-card" id="call-card" data-provider="jitsi" data-domain="${jitsi_domain}">
+    <h2>Talk with your Circle</h2>
+    <p class="small" id="call-help">${video['help']}</p>
+    <button class="btn btn-primary btn-huge" type="button" id="join-call" data-action="join-call">Join your Circle's call</button>
+    <p class="notice" id="call-wait" role="status" hidden>The call room is starting, one moment...</p>
+    <div id="call-fallback" hidden>
+      <p class="notice warn">The call room did not start. You can press the button to try again.</p>
+% if video['link'] and video['link_host']:
+      <p>Your host also gave a link to a call: <a id="call-host-link" href="${video['link']}" target="_blank" rel="noopener noreferrer nofollow">open it (${video['link_host']})</a>. It opens another website in a new tab.</p>
+% endif
+    </div>
+    <p class="error" role="alert" id="call-error" hidden></p>
+    <div class="video-frame call-frame" id="call-frame" hidden></div>
+    <div class="center" id="call-controls" hidden>
+      <button class="btn" type="button" id="leave-call" data-action="leave-call">Leave the call</button>
+    </div>
+    <p class="small" id="call-newtab-box" hidden>Can't see the call? <a id="call-newtab" href="#" target="_blank" rel="noopener noreferrer">Open it in a new tab</a></p>
+    <p class="notice" id="call-changed" role="status" hidden>Your Circle has moved on. Leave the call to see the new page.</p>
+  </div>
+% elif video['enabled'] and video['provider'] == 'link':
+  <div class="card call-card">
+    <h2>Talk with your Circle</h2>
+    <p class="small">${video['help']}</p>
+    <a class="btn btn-primary btn-huge" id="join-link" href="${video['join_url']}" target="_blank" rel="noopener noreferrer nofollow">Join your Circle's call</a>
+    <p class="small">This is the link your host chose. It opens ${video['link_host']} in a new tab: a different website, not ours.</p>
+  </div>
+% endif
+</div>
+<div id="stuck-box" class="center">
+  <form data-action="stuck"><button class="btn btn-text" type="submit">I'm stuck. Ask the host for help</button></form>
+  <p class="ok" role="status" hidden id="stuck-ok">We told the host. Someone will help you soon.</p>
+  <p class="error" role="alert" hidden id="stuck-error"></p>
+</div>
+% if dash:
+<a class="btn btn-primary btn-huge" id="open-circle" href="/app?fractal_id=${dash['fractal_id']}" data-action="open-circle"
+   data-web-id="${dash['web_id']}" data-fractal-id="${dash['fractal_id']}">Open my Circle</a>
+% endif
+
+% elif state == 'over':
+<span class="status">Finished</span>
+<div class="card accent">
+  <p class="lead">This meeting is over. Thank you for taking part.</p>
+% if dash:
+  <a class="btn btn-primary" id="open-circle" href="/app?fractal_id=${dash['fractal_id']}" data-action="open-circle"
+     data-web-id="${dash['web_id']}" data-fractal-id="${dash['fractal_id']}">See the result</a>
+% endif
+</div>
+
+% elif state == 'declined':
+<span class="status bad">You said no</span>
+<div class="card">
+  <p class="lead">Thanks for telling us that you cannot come.</p>
+% if checkin['can_confirm']:
+  <p>Changed your mind? There is still time.</p>
+  ${post_button('confirm', "I'm coming after all", 'btn-primary')}
+% endif
+</div>
+
+% elif state == 'no_show':
+<span class="status bad">Not in a Circle</span>
+<div class="card">
+  <p class="lead">You did not check in before the meeting started, so you are not in a Circle this time.</p>
+  <p class="small" style="margin:0">Next time, press <b>"I'm coming"</b> in the last hour before the start.</p>
+</div>
+
+% elif state == 'postponed':
+<span class="status bad">Postponed</span>
+<div class="card">
+  <p class="lead">Not enough people checked in, so the host is choosing a new time.</p>
+  <p style="margin:0">You do not need to do anything. We will write to you when the new time is set.</p>
+</div>
+
+% elif state == 'cancelled':
+<span class="status bad">Cancelled</span>
+<div class="card">
+  <p class="lead">The host cancelled this meeting.</p>
+  <p style="margin:0">You do not need to do anything.</p>
+</div>
+% endif
+
+% if state not in ('cancelled', 'over', 'started', 'no_show'):
+% if not person['has_email']:
+<div class="card" id="email-card">
+  <h2>Get reminders by email too</h2>
+  <p class="small">Optional. We send one email to confirm it is yours.</p>
+  <form id="email-form" data-action="add-email">
+    <label for="e-email" class="sr" style="margin-top:0">Your email</label>
+    <input id="e-email" type="email" autocomplete="email" maxlength="320" placeholder="you@example.com" required>
+    <p class="error" role="alert" hidden id="email-error"></p>
+    <p class="ok" role="status" hidden id="email-ok">Check your email. We sent a message to confirm it.</p>
+    <button class="btn" type="submit" style="margin-top:10px">Add my email</button>
+  </form>
+</div>
+% elif not person['email_verified']:
+<div class="notice">Your email is not confirmed yet. Open the link in the email we sent you. Nothing else to do here.</div>
+% endif
+% endif
+
+<p class="small center" style="margin-top:18px">
+  <a href="/m/${mv['slug']}">Meeting page</a> &middot; <a href="/m/${mv['slug']}/event.ics">Add to calendar</a>
+% if stop_path:
+  &middot; <a href="${stop_path}">Stop emails</a>
+% endif
+</p>
+</div>

@@ -13,3 +13,6 @@ aiogram>=3.2
 mako 	
 telegram-init-data
 python-jose[cryptography]
+
+# SQLAlchemy 2.1 no longer installs greenlet by itself; the async engine needs it
+greenlet>=3.0

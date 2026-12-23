@@ -18,6 +18,20 @@ services:
       - DATABASE_URL=${DATABASE_URL}
       - TEST_DATABASE_URL=${TEST_DATABASE_URL}
       - BOT_TOKEN=${BOT_TOKEN}
+      # Meetings (see DEPLOY-meetings.md). Values come from .env like the entries above. A key missing from .env
+      # gives the default after ":-" (ENV defaults to production on purpose: without APP_SECRET the meeting links
+      # then answer "not set up" instead of silently using a random secret that changes at every restart).
+      - ENV=${ENV:-production}
+      - APP_SECRET=${APP_SECRET}
+      - JITSI_DOMAIN=${JITSI_DOMAIN}
+      - JITSI_APP_ID=${JITSI_APP_ID}
+      - JITSI_JWT_SECRET=${JITSI_JWT_SECRET}
+      - JITSI_WAKE_FILE=${JITSI_WAKE_FILE:-/dbdata/jitsi_wanted.json}
+      - SMTP_HOST=${SMTP_HOST}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USER=${SMTP_USER}
+      - SMTP_PASSWORD=${SMTP_PASSWORD}
+      - EMAIL_FROM=${EMAIL_FROM}
     depends_on:
       - db
     command: uvicorn main:app --host 0.0.0.0 --port 8030 --reload

@@ -1,0 +1,8 @@
+<%inherit file="meeting_base.html"/>
+<div class="card center">
+  <h1>${heading}</h1>
+  <p class="lead">${message}</p>
+% if show_home:
+  <a class="btn" href="/">Go to the start page</a>
+% endif
+</div>

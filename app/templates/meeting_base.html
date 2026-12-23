@@ -1,0 +1,30 @@
+<%doc>
+  Shared layout of the meeting pages (/m/...). Child pages: <%inherit file="meeting_base.html"/>
+  and fill  title (a context variable) and body.  Context from routers/meeting_pages.py: now_iso, v,
+  private (token pages: not indexed), page (a short name for the JS: new|invite|me|host|verify|error).
+</%doc>\
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+% if private:
+  <meta name="robots" content="noindex, nofollow">
+% endif
+  <meta name="theme-color" content="#070b12">
+  <title>${title}</title>
+  <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48dGV4dCB5PSIuOWVtIiBmb250LXNpemU9IjkwIj7inYTvuI88L3RleHQ+PC9zdmc+">
+  <link rel="stylesheet" href="/static/meetings.css?v=${v}">
+</head>
+<body data-page="${page}" data-now="${now_iso}">
+<main class="wrap">
+  <a class="brand" href="/">&#10052;&#65039; Fractal Circle</a>
+  ${next.body()}
+  <footer class="foot">Fractal Circle &middot; small groups, big decisions</footer>
+</main>
+<script src="/static/meetings.js?v=${v}"></script>
+${self.scripts()}
+</body>
+</html>
+<%def name="scripts()"></%def>

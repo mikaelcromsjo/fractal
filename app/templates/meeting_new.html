@@ -1,0 +1,156 @@
+<%inherit file="meeting_base.html"/>
+<%def name="scripts()">
+<script type="application/json" id="page-data">${page_data | n}</script>
+<script src="/static/meeting_new.js?v=${v}"></script>
+</%def>
+
+<div id="create-view">
+  <h1>Set up a meeting</h1>
+  <p class="lead">It takes about a minute. At the end you get one link to share with everyone.</p>
+  <noscript><p class="notice warn">This page needs JavaScript to create a meeting. Please turn it on in your browser.</p></noscript>
+
+  <form id="create-form" class="card" novalidate>
+    <label for="f-name">Name of the meeting</label>
+    <input id="f-name" name="name" type="text" maxlength="120" required autocomplete="off" placeholder="For example: Town hall about the new park">
+
+    <label for="f-desc">What is it about? <span class="hint">Optional. People see this on the invite page.</span></label>
+    <textarea id="f-desc" name="description" maxlength="2000" placeholder="One or two sentences"></textarea>
+
+    <label for="f-start">When does it start?
+      <span class="hint">Your time zone: <span data-tz-name>your device</span>. Everyone else sees it in their own time.</span></label>
+    <input id="f-start" name="start" type="datetime-local" required>
+
+    <div class="label">How long is one round?
+      <span class="hint">A round is one conversation in small groups, called Circles. Pick how long people have to talk and vote.</span></div>
+    <div class="chips" id="round-chips">
+      <label class="choice"><input type="radio" name="round" value="30" checked> 30 minutes</label>
+      <label class="choice"><input type="radio" name="round" value="1440"> 1 day</label>
+      <label class="choice"><input type="radio" name="round" value="4320"> 3 days</label>
+      <label class="choice"><input type="radio" name="round" value="custom"> Other</label>
+    </div>
+    <div class="inline" id="round-custom" hidden>
+      <input id="f-round-n" type="number" min="1" max="999" value="2" aria-label="Number">
+      <select id="f-round-unit" aria-label="Unit">
+        <option value="1">minutes</option>
+        <option value="60">hours</option>
+        <option value="1440">days</option>
+      </select>
+    </div>
+
+    <label for="f-circle">How many people in each Circle?
+      <span class="hint">5 to 7 works well. Everyone gets heard and there is still a real discussion.</span></label>
+    <select id="f-circle" name="group_size">
+% for n in range(3, 13):
+      <option value="${n}"${' selected' if n == defaults['group_size'] else '' | n}>${n} people</option>
+% endfor
+    </select>
+
+    <div class="card accent" style="margin-top:18px" aria-live="polite">
+      <div class="label" style="margin-top:0">How big will it get?</div>
+      <label for="f-people" style="margin-top:0;font-weight:400">I expect about <b id="people-out">40</b> people</label>
+      <input id="f-people" type="range" min="4" max="500" value="40" step="1">
+      <p id="plan-text" class="lead" style="margin:8px 0 0">Working it out...</p>
+      <ul id="plan-list" class="small" style="margin:6px 0 0 1.2em"></ul>
+      <p class="small" style="margin-top:8px">An estimate. The real number of rounds depends on how many people check in.</p>
+    </div>
+
+    <div class="label">Reminders by email and Telegram
+      <span class="hint">We remind people who signed up. Take away what you do not want.</span></div>
+    <label class="choice"><input type="checkbox" name="rem" value="20160" checked> 2 weeks before</label>
+    <label class="choice"><input type="checkbox" name="rem" value="4320" checked> 3 days before</label>
+    <label class="choice"><input type="checkbox" name="rem" value="1440" checked> 1 day before</label>
+    <label class="choice"><input type="checkbox" checked disabled> 1 hour before (check-in opens, always on)</label>
+
+    <label for="f-host-email">Your email <span class="hint">Optional, but recommended. We send you your host link so you cannot lose it.</span></label>
+    <input id="f-host-email" name="host_email" type="email" autocomplete="email" maxlength="320" placeholder="you@example.com">
+
+    <details>
+      <summary>More options</summary>
+      <label for="f-min">At least how many people must check in?
+        <span class="hint">If fewer check in during the last hour, the meeting is postponed and you choose a new time.</span></label>
+      <input id="f-min" name="min_participants" type="number" min="1" max="1000" value="${defaults['min_participants']}">
+    </details>
+
+    <details id="video-opts">
+      <summary>Video${' (coming soon)' if video_coming_soon else '' | n}</summary>
+      <p class="small">Each Circle can talk face to face. The written ideas and votes stay in the app either way.</p>
+      <div class="label">How do people meet?</div>
+      <label class="choice"><input type="radio" name="video-provider" value="none" checked> No video <span class="hint">People only use the written Circle.</span></label>
+% if jitsi_available:
+      <label class="choice"><input type="radio" name="video-provider" value="jitsi"> A video call for each Circle <span class="hint">Opens on the Circle's page, nothing to install. We make one private room per Circle.</span></label>
+% else:
+      <label class="choice"><input type="radio" name="video-provider" value="jitsi" disabled id="video-jitsi-off"> A video call for each Circle <span class="hint">Not switched on on this server yet, so you cannot pick it. Use your own call link below, or no video.</span></label>
+% endif
+      <label class="choice"><input type="radio" name="video-provider" value="link"> My own call link <span class="hint">Zoom, Google Meet, Teams or another call you set up. Everybody gets the same link and it opens in a new tab.</span></label>
+
+      <div id="video-link-box" hidden>
+        <label for="f-video-link"><span id="video-link-label">The link to your call</span>
+          <span class="hint" id="video-link-hint">It starts with https://</span></label>
+        <input id="f-video-link" type="url" maxlength="500" placeholder="https://..." autocomplete="off">
+      </div>
+      <div id="video-rounds-box" hidden>
+        <label for="f-video-rounds">In which rounds?</label>
+        <select id="f-video-rounds">
+          <option value="all">All rounds</option>
+          <option value="1">Only the first round</option>
+          <option value="2">The first 2 rounds</option>
+          <option value="3">The first 3 rounds</option>
+          <option value="4">The first 4 rounds</option>
+        </select>
+      </div>
+      <p class="error" role="alert" hidden id="video-error"></p>
+    </details>
+
+    <details id="opening-opts">
+      <summary>Opening video or live stream (optional)</summary>
+      <p class="small">Everyone who checked in watches it together first. When it ends, the Circles are made.</p>
+      <label for="f-opening">Video address
+        <span class="hint">A YouTube or Vimeo address. Leave empty for no opening.</span></label>
+      <input id="f-opening" type="url" maxlength="500" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off">
+      <div class="label">What is it?</div>
+      <label class="choice"><input type="radio" name="opening-kind" value="recorded" checked> A recorded video <span class="hint">People who arrive late join in the middle, so everyone sees the same moment.</span></label>
+      <label class="choice"><input type="radio" name="opening-kind" value="live"> A live stream <span class="hint">Start it yourself at the start time.</span></label>
+      <label for="f-opening-min">How many minutes does it run?
+        <span class="hint">From 1 to 120. Circles are made when the time is up. You can end it early on your host page.</span></label>
+      <input id="f-opening-min" type="number" min="1" max="120" value="${defaults['opening_minutes']}">
+    </details>
+
+    <p id="create-error" class="error" role="alert" hidden></p>
+    <button id="create-btn" class="btn btn-primary" type="submit" style="margin-top:20px">Create meeting</button>
+  </form>
+</div>
+
+<div id="done-view" hidden>
+  <div class="center"><div class="big-check">&#9989;</div></div>
+  <h1>Your meeting is ready</h1>
+  <p class="lead" id="done-name"></p>
+  <p><time id="done-when" class="local-time" datetime=""></time></p>
+
+  <div class="card accent">
+    <h2>1. Share this invite link</h2>
+    <p class="small">Send it to everyone you want to invite. They sign up on that page.</p>
+    <div class="copybox">
+      <input id="invite-link" type="text" readonly aria-label="Invite link">
+      <button class="btn" type="button" data-copy="invite-link">Copy</button>
+    </div>
+    <div class="row">
+      <a class="btn" data-share="telegram">Telegram</a>
+      <a class="btn" data-share="whatsapp">WhatsApp</a>
+      <a class="btn" data-share="email">Email</a>
+    </div>
+    <button class="btn" type="button" data-share="native" hidden>Share...</button>
+    <a class="btn" id="cal-link" href="#">Add to my calendar</a>
+  </div>
+
+  <div class="card">
+    <h2>2. Bookmark your host link</h2>
+    <p class="notice warn"><b>Bookmark this. It is your key.</b> With this link you can see who signed up, start the meeting, change the time or cancel it. Do not share it.</p>
+    <div class="copybox">
+      <input id="host-link" type="text" readonly aria-label="Host link">
+      <button class="btn" type="button" data-copy="host-link">Copy</button>
+    </div>
+    <p id="host-emailed" class="ok" hidden>We also emailed you this link.</p>
+    <a class="btn" id="host-mailto" href="#" hidden>Email this link to myself</a>
+    <a class="btn btn-primary" id="host-open" href="#">Open my host page</a>
+  </div>
+</div>

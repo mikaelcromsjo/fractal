@@ -66,10 +66,18 @@ def proposal_card_keyboard(proposal_id: int):
     return builder.as_markup()
 
 
+def create_meeting_markup() -> InlineKeyboardMarkup:
+    """One button that opens the meeting form (/m/new) inside Telegram as a Mini App.
+    Replaces the old text dialog (name, description, round time, timezone, start...)."""
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="✨ Create a meeting", web_app=WebAppInfo(url=f"{settings.public_base_url.rstrip('/')}/m/new"))
+    ]])
+
+
 def help_menu():
     builder = InlineKeyboardBuilder()
 
-    builder.button(text="✨ Create Fractal", callback_data="cmd:create_fractal")
+    builder.button(text="✨ Create a meeting", web_app=WebAppInfo(url=f"{settings.public_base_url.rstrip('/')}/m/new"))
 
     builder.adjust(1)
     return builder.as_markup()
@@ -78,7 +86,7 @@ def help_menu():
 def create_keyboard():
     builder = InlineKeyboardBuilder()
 
-    builder.button(text="✨ Create Fractal", callback_data="cmd:create_fractal")
+    builder.button(text="✨ Create a meeting", web_app=WebAppInfo(url=f"{settings.public_base_url.rstrip('/')}/m/new"))
 
     builder.adjust(1)
     return builder.as_markup()
@@ -100,16 +108,19 @@ def fractal_created_menu(fractal_id: int):
     return builder.as_markup()
 
 
-def share_to_group_button(fractal_id: int) -> InlineKeyboardMarkup:
-    """Button shown in private chat with Join + Share options."""
+def share_to_group_button(fractal_id, invite_url: str = None) -> InlineKeyboardMarkup:
+    """Buttons for a meeting in the host's private chat: sign up + share to a group.
+
+    `fractal_id` is the numeric id or the 8-letter slug (both work in `share fractal_<ref>`, which the
+    inline-query handler resolves). With `invite_url` (the /m/<slug> page) the sign-up button opens that
+    page instead of the old in-chat join."""
+    if invite_url:
+        join = InlineKeyboardButton(text="🙋 Sign up for the meeting", url=invite_url)
+    else:
+        join = InlineKeyboardButton(text="🙋 Sign up for Fractal Meeting", callback_data=f"join:{fractal_id}")
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text="🙋 Sign up for Fractal Meeting",
-                    callback_data=f"join:{fractal_id}"
-                )
-            ],
+            [join],
             [
                 InlineKeyboardButton(
                     text="📢 Share Meeting Invitation",
@@ -171,7 +182,7 @@ def default_menu(private=None):
             callback_data="cmd:help"
         )
 
-        builder.button(text="✨ Create Fractal", callback_data="cmd:create_fractal")
+        builder.button(text="✨ Create a meeting", web_app=WebAppInfo(url=f"{settings.public_base_url.rstrip('/')}/m/new"))
 
 
         builder.adjust(1, 1, 1)

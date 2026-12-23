@@ -1,3 +1,40 @@
+Meetings: what remains (written 2026-12-23, end of the meeting-flow work; details in DEPLOY-meetings.md)
+-----------------------------------------------------------------------------
+Keeper role / series
+- A keeper: someone who is assigned to keep the format of a meeting and sees the "I'm stuck" messages instead of
+  (or as well as) the host. Recurring meetings (a series: same people, next date) with sign-up carried over.
+Old endpoints have no auth (the biggest open risk, table in DEPLOY-meetings.md "Known gaps")
+- Routes take user_id / telegram_id from the client: anyone who knows or guesses an id can vote, comment, propose as
+  someone else. GET /api/v1/fractals/user/{id} even hands out the web id (the dashboard's only credential) of any
+  user, and /get-ws-token?user_id= signs a token for any id. For meetings this means the Circle content is only as
+  private as these ids. Fix = a session / signed identity for the dashboard (the personal link already identifies a
+  person: it could mint a short-lived dashboard session), then check membership and round state on every call.
+- Hide /test/* and /debug/* behind an admin token or remove them from production (new-flow meetings are already refused).
+- The bot's /close_round command is broken (undefined fractal_id) and /debug/comment-votes uses a name it never imported.
+Translations
+- All text sent to people is in app/services/messages.py (English); page text is in app/templates/meeting_*.html and
+  app/static/meeting*.js. Swedish first. A locale per meeting (host picks) is the simplest start.
+WhatsApp / other chat apps
+- services/notify.py: write one adapter class (address() + send()) like TelegramAdapter and add it to ADAPTERS; contacts
+  table has kind + address already. Needs the provider's sign-up flow (opt-in) and templates.
+Real-browser testing (nothing here was tried in a real browser or on a phone)
+- Two-phone first test is in DEPLOY-meetings.md (8). Also: Telegram Mini App pages inside Telegram desktop/Web
+  (frame-ancestors is set for web.telegram.org), the Jitsi join with camera and microphone on iOS Safari and Android
+  Chrome, the countdown and polling on a sleeping phone.
+SMTP deliverability
+- Real SMTP was never run. Set up SPF, DKIM, DMARC for the sending domain, send a test to Gmail, Outlook and a
+  Swedish provider, read the headers (spf=pass dkim=pass dmarc=pass), check the spam folder, watch bounces. There is no
+  bounce handling yet: a dead address is retried at every step. Add a provider webhook or a bounce mailbox and mark the contact.
+Smaller things
+- Style: templates still have style="" attributes, so the CSP allows 'unsafe-inline' for styles (not for scripts).
+  Move them into meetings.css and drop it.
+- Email address typed by a host for themselves is not verified before the host link is mailed (one mail per address per
+  hour limits abuse). A "confirm host email" step would close it.
+- The rate limiters are in memory (one process, reset at restart). Fine for one container; use the database or Redis
+  if the app is ever run twice.
+- A cancelled or finished meeting could show its final result on the personal page (today: "the meeting is over" + link).
+
+
 🤝 Welcome to Fractal 'Digital Rights & Privacy Forum'!
 
 ⚡️ You will get a telegram message when the meeting starts!

@@ -1,0 +1,15 @@
+/* Guided banner on the dashboard (static/guide_banner.js). Everything is prefixed gb- so it cannot touch the rest of the page. */
+#guide-banner { position: sticky; top: 0; z-index: 50; margin: 0 0 10px; }
+#guide-banner[hidden] { display: none; }
+.gb-box { background: #eaf6fc; border: 1px solid #b6dff0; border-left: 5px solid #0088cc; border-radius: 10px; padding: 12px 14px; color: #14323f; box-shadow: 0 2px 8px rgba(0, 0, 0, .12); font-size: 15px; line-height: 1.4; }
+.gb-text { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
+.gb-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.gb-btn { min-height: 44px; padding: 8px 18px; border: none; border-radius: 8px; background: #0088cc; color: #fff; font-size: 16px; font-weight: 600; cursor: pointer; }
+.gb-btn[disabled] { opacity: .6; cursor: wait; }
+.gb-link { background: none; border: none; color: #0a5d86; text-decoration: underline; font-size: 14px; cursor: pointer; padding: 8px 4px; min-height: 44px; }
+.gb-time { font-size: 14px; color: #3d5a68; }
+.gb-bar { height: 8px; background: #cfe6f1; border-radius: 4px; overflow: hidden; margin: 0 0 8px; }
+.gb-bar > span { display: block; height: 100%; background: #0088cc; }
+.gb-progress { font-size: 14px; font-weight: 600; margin: 0 0 4px; }
+.gb-note { margin: 8px 0 0; font-size: 14px; }
+a.gb-btn { display: inline-flex; align-items: center; text-decoration: none; }
