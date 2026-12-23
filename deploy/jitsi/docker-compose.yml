@@ -1,0 +1,166 @@
+# Self-hosted Jitsi Meet for Fractal Circles (video call per Circle).
+# Based on the official jitsi/docker-jitsi-meet docker-compose.yml (stable-11653), trimmed to what we
+# use: no etherpad, jibri, jigasi, recording, transcription, lobby, breakout rooms.
+#
+# Run (as root, see ../../root.md Task 1; or locally for a test, see README.md):
+#   cd /srv/apps/fractal/deploy/jitsi && ./setup.sh && docker compose -p fractal-jitsi up -d
+#
+# Everything configurable comes from ./.env (created by setup.sh, mode 600, not in git).
+# Secrets are passed by name only (no value here).
+
+services:
+    # Frontend (nginx + jitsi-meet static files). Plain HTTP on 127.0.0.1:8000; the host nginx
+    # terminates TLS (see nginx-meet.conf).
+    web:
+        image: ${JITSI_IMAGE_REPO:-ghcr.io/jitsi}/web:${JITSI_IMAGE_VERSION:-stable-11653}
+        restart: ${RESTART_POLICY:-unless-stopped}
+        read_only: true
+        mem_limit: 192m
+        tmpfs:
+            - /run:size=16M,mode=1750,exec
+            - /tmp:size=16M,mode=1777,noexec
+        ports:
+            - '127.0.0.1:${HTTP_PORT:-8000}:8000'
+        volumes:
+            - ${CONFIG}/web:/config:Z
+            - ${CONFIG}/storage/web:/storage:Z
+        labels:
+            service: "jitsi-web"
+        environment:
+            - PUBLIC_URL
+            - TZ
+            - P2P_STUN_SERVERS
+            # TLS is done by the host nginx
+            - DISABLE_HTTPS=1
+            - ENABLE_HTTP_REDIRECT=0
+            - ENABLE_LETSENCRYPT=0
+            # Auth: only users holding a JWT signed by our app may join (creating a room = joining first)
+            - ENABLE_AUTH=1
+            - ENABLE_GUESTS=0
+            - AUTH_TYPE=jwt
+            # No start page where strangers type a room name, no prejoin page (we send the name in the JWT)
+            - ENABLE_WELCOME_PAGE=0
+            - ENABLE_CLOSE_PAGE=0
+            - ENABLE_PREJOIN_PAGE=0
+            - ENABLE_XMPP_WEBSOCKET=1
+            - DISABLE_DEEP_LINKING=1
+            - ENABLE_RECORDING=0
+            - ENABLE_LIVESTREAMING=0
+            - ENABLE_TRANSCRIPTIONS=0
+            - ENABLE_BREAKOUT_ROOMS=0
+            - ENABLE_CALENDAR=0
+            - ENABLE_REQUIRE_DISPLAY_NAME=0
+            - ENABLE_IPV6=0
+        networks:
+            meet.jitsi:
+        depends_on:
+            - jvb
+
+    # XMPP server
+    prosody:
+        image: ${JITSI_IMAGE_REPO:-ghcr.io/jitsi}/prosody:${JITSI_IMAGE_VERSION:-stable-11653}
+        restart: ${RESTART_POLICY:-unless-stopped}
+        read_only: true
+        mem_limit: 256m
+        tmpfs:
+            - /run:size=16M,mode=1750,exec
+            - /tmp:size=16M,mode=1777,noexec
+        expose:
+            - '5222'
+            - '5280'
+        labels:
+            service: "jitsi-prosody"
+        volumes:
+            - ${CONFIG}/prosody/config:/config:Z
+            - ${CONFIG}/prosody/prosody-plugins-custom:/prosody-plugins-custom:Z
+            - ${CONFIG}/storage/prosody:/var/lib/prosody:Z
+        environment:
+            - PUBLIC_URL
+            - TZ
+            - ENABLE_AUTH=1
+            - ENABLE_GUESTS=0
+            - AUTH_TYPE=jwt
+            - ENABLE_XMPP_WEBSOCKET=1
+            - ENABLE_LOBBY=0
+            - ENABLE_AV_MODERATION=0
+            - ENABLE_BREAKOUT_ROOMS=0
+            - ENABLE_END_CONFERENCE=0
+            - ENABLE_RECORDING=0
+            - ENABLE_TRANSCRIPTIONS=0
+            - ENABLE_VISITORS=0
+            - ENABLE_S2S=0
+            - ENABLE_IPV6=0
+            - MAX_PARTICIPANTS=20
+            - LOG_LEVEL=info
+            # JWT: our server signs HS256 tokens with JWT_APP_SECRET; iss/aud must be the app id
+            - JWT_APP_ID=${JWT_APP_ID:-fractal}
+            - JWT_APP_SECRET
+            - JWT_ACCEPTED_ISSUERS=${JWT_APP_ID:-fractal}
+            - JWT_ACCEPTED_AUDIENCES=${JWT_APP_ID:-fractal}
+            - JWT_ALLOW_EMPTY=0
+            # Service-account passwords (setup.sh generates them)
+            - JICOFO_AUTH_PASSWORD
+            - JVB_AUTH_PASSWORD
+        networks:
+            meet.jitsi:
+                aliases:
+                    - ${XMPP_SERVER:-xmpp.meet.jitsi}
+
+    # Focus component
+    jicofo:
+        image: ${JITSI_IMAGE_REPO:-ghcr.io/jitsi}/jicofo:${JITSI_IMAGE_VERSION:-stable-11653}
+        restart: ${RESTART_POLICY:-unless-stopped}
+        read_only: true
+        mem_limit: 384m
+        tmpfs:
+            - /run:size=32M,mode=1750,exec
+            - /tmp:size=16M,mode=1777,noexec
+        volumes:
+            - ${CONFIG}/jicofo:/config:Z
+        labels:
+            service: "jitsi-jicofo"
+        environment:
+            - TZ
+            - ENABLE_AUTH=1
+            - ENABLE_GUESTS=0
+            - AUTH_TYPE=jwt
+            - ENABLE_RECORDING=0
+            - ENABLE_TRANSCRIPTIONS=0
+            - ENABLE_VISITORS=0
+            - JICOFO_AUTH_PASSWORD
+            - JICOFO_MAX_MEMORY=${JICOFO_MAX_MEMORY:-192m}
+        depends_on:
+            - prosody
+        networks:
+            meet.jitsi:
+
+    # Video bridge (media). UDP 10000 must be reachable from the internet.
+    jvb:
+        image: ${JITSI_IMAGE_REPO:-ghcr.io/jitsi}/jvb:${JITSI_IMAGE_VERSION:-stable-11653}
+        restart: ${RESTART_POLICY:-unless-stopped}
+        read_only: true
+        mem_limit: 768m
+        tmpfs:
+            - /run:size=32M,mode=1750,exec
+            - /tmp:size=16M,mode=1777,noexec
+        ports:
+            # JVB_BIND_IP: 0.0.0.0 in production (default); the local test overrides it with 127.0.0.1
+            - '${JVB_BIND_IP:-0.0.0.0}:${JVB_PORT:-10000}:${JVB_PORT:-10000}/udp'
+        volumes:
+            - ${CONFIG}/jvb:/config:Z
+        labels:
+            service: "jitsi-jvb"
+        environment:
+            - TZ
+            - JVB_PORT=${JVB_PORT:-10000}
+            - JVB_ADVERTISE_IPS
+            - JVB_AUTH_PASSWORD
+            - VIDEOBRIDGE_MAX_MEMORY=${VIDEOBRIDGE_MAX_MEMORY:-512m}
+        depends_on:
+            - prosody
+        networks:
+            meet.jitsi:
+
+# Custom network so all services can communicate using a FQDN
+networks:
+    meet.jitsi:
