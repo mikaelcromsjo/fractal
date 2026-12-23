@@ -394,3 +394,95 @@ the scripted flow, and screenshots/HTML of each page were reviewed for plain lan
 
 ## Deployed 2026-12-23
 Merged to main (54a185f), image rebuilt, container re-created with APP_SECRET and ENV=production. Migration gave 21 fractals a slug. Smoke test on live passed (invite, host, ics, signup); test data removed. Cron for ondemand.sh installed (devuser). SMTP_HOST empty (mails go to outbox only). Telegram BOT_TOKEN is rejected by Telegram (401): bot disabled, owner said not needed now. DB snapshot: 20261223-1609-before-meetings-deploy-db.
+
+---
+
+# Demo (owner request 2026-12-23) — Phases 6 and 7
+
+Owner: "To test the whole system I want a full interactive session." A public, scripted, playable demo at `/demo`
+that runs on the REAL meeting code, with fun seeded content. Work in worktree `.worktrees/demo` (branch `demo-mode`,
+from main 2026-12-23 after the deploy). Same rules as before: never edit `/srv/apps/fractal/app` (live, --reload),
+never read `.env`, never touch live containers, dev stack = `docker-compose.dev.yml -p fractal-dev` (127.0.0.1:8031),
+nothing committed by agents. Reuse everything that exists (meeting_service, guidance, notify, video, opening, poller).
+
+## The script the owner wants (in order)
+1. The user sees the INVITE page on screen and signs up. **No email needed in the demo** (name only; email optional).
+2. "Time flies": the demo fast-forwards a few days (a visible "3 days later" moment; the reminders that WOULD have gone out
+   are shown as a short list, nothing is sent). Then check-in opens (T-60 min) and the user presses **confirm / I'm coming**.
+3. The meeting starts: a **short opening video in English with the talking puppet** (Phase 7; in Phase 6 use a
+   placeholder text card behind the same `opening` hook so Phase 7 only swaps the content).
+4. The user lands in a **Circle** (the user + 5 seeded people) and can make **one proposal**. When done, **2 proposals from
+   others drop in** (staggered a few seconds apart, live). The user is **challenged to comment and rate** (guidance `rate`).
+5. **Half time**: proposals are **locked** (real poller halfway → vote). The user picks 3 trusted people (`pick_reps`).
+6. The round ends, representatives and best ideas are promoted. The user (always among the promoted in the demo) is now in the
+   **new and LAST Circle** and gets only INFO: voting and comments continue until the most trusted members and ideas are
+   collected. No proposal writing there.
+7. End: "what you just saw" summary + button "Make your own meeting" (/m/new) + "Play again".
+   If you see a step the owner will want that is missing, add it as an optional step and REPORT it.
+
+**Two versions** (chosen on `/demo`): **Standard**, and **With video call** (same script; the meeting has video provider
+`jitsi`; the Circle page shows "Join your Circle's call" for a demo room; the user is alone in it unless they open the page
+on a second device; say so on the page; Jitsi wakes on demand through the existing heartbeat + cron, ~15 s cold start).
+
+## Design decisions (orchestrator, by assumption)
+- **A demo is a real meeting** created by a new `services/demo_service.py` with `meta.demo = true` and `meta.demo_version`.
+  Seeded people are real users/members with NO contacts → nothing can be delivered. **Hard guard in `notify()`: a demo
+  meeting never sends email/Telegram, whatever the settings** (test it).
+- **Time machine = move the meeting's own schedule, not the clock.** "Fly forward by D" shifts `start_at` (and any stored round
+  timestamps) EARLIER by D so that real `now` lands where the script wants (T-14d → T-3d → T-55min → T+0 → half time → end),
+  then calls the real `meeting_service.run_schedule` / poller step with the real `now`. Real code paths, real reminders logic
+  (delivery suppressed for demo), real check-in window, real halfway lock, real close/promotion. Keep a `meta.demo_log` of steps.
+- **Director** = a floating bar on every demo page (invite, personal, Circle, results): "Step 3 of 9: <plain sentence>" and ONE
+  big button for the next step (fast-forward, "start", "jump to half time", "end the round", "play again"). The director calls
+  `POST /api/v1/demo/{slug}/{token}/step` (token = the demo user's personal token; the endpoint works ONLY for meetings with
+  `meta.demo`, one step at a time, idempotent: pressing twice does nothing extra). Seeded people act through the SAME service
+  functions real people use (create_proposal / comment / vote_*), staggered with small asyncio delays so the user sees things
+  arrive; the Circle page polls (already does) so no websocket work is needed.
+- **Circle UI**: use what the new flow already opens ("Open my Circle" → old dashboard with the user's id). Don't rebuild it.
+  The banner (guidance) must show the right sentence at every step; fix wording where the demo shows it is unclear.
+  Last-Circle INFO text goes into guidance (`promoted` / a new `final` state) and applies to real meetings too.
+- **Fun seed content** (English, warm, silly, family-friendly, no real people/brands): a theme such as "The Great Lighthouse
+  Question: what should our village do with the old lighthouse?". About 12 seeded people with funny names + short bios, 40+
+  proposals and 60+ comments in a content file (`app/demo/content.py`, plain data, easy to edit), random but seeded choice so a
+  run is repeatable (`--seed`). A second theme is welcome (e.g. "Pancake Parliament") if cheap.
+- **Isolation/abuse**: `/demo` is public. Per-IP limit on starting demos (e.g. 5 per hour), global cap on live demos (e.g. 30),
+  demos purged by the poller 24 h after creation (rows in every table they touch; use a tested `purge_demo()`); demos never
+  appear in the old dashboard's lists or counts, never in any host/real listing; demo seeded users carry `is_demo` (or a
+  clearly marked telegram_id prefix `demo-`). Real fractals must be 100% unaffected (test: the 21 old rows' counts).
+- **Security**: demo endpoints are rejected for non-demo meetings (409/404), tokens compared with compare_digest, no token in
+  logs (extend logredact if a new path carries one), CSP as on the other meeting pages (+ media-src 'self' in Phase 7).
+
+## Phase 6 — Demo engine, director, seeded content, script steps 1–2 and 4–7 (opening = placeholder)
+Deliver: demo_service (create / step / purge), content file, director bar + `/demo` start page + routes, notify guard, guidance
+final-circle text, the two versions wired, tests, **`scripts/simulate_demo.py` that plays the whole script over HTTP for both
+versions with the real director endpoint and asserts every screen's state (banner step per stage, proposals locked at half time,
+2 other proposals arrive after the user's, nothing delivered, last-Circle info, purge works)**, docs section in DEPLOY-meetings.md.
+
+## Phase 7 — Puppet opening + Jitsi variant + polish
+- **Puppet**: project `/srv/apps/speak` (read its CLAUDE.md; DON'T edit that project). Use the real-time web pack
+  (`./export_web.py puppet --into <worktree>/app/static/puppet`, size ~1.4 MB; check it is OK to commit, else document how to
+  regenerate) and its `web/avatar.js` player (`SpeakAvatar.load`, `avatar.draw(ctx, level, ms, mood, round)`; level from an
+  AnalyserNode on the narration audio). Narration = an **English** voice file in `app/static/demo/` (mp3/opus < 500 KB), made
+  ONCE with a free local TTS: check Kokoro (talk's docs say port 8111, currently NOT listening), Piper with an English voice
+  (the machine has only the Swedish Lisa; a public English voice model may be downloaded), else espeak-ng; no paid API, no
+  secrets. Fallback if audio can't play: pre-rendered `speak` video (`./render.py puppet --audio narration.wav`, ~70 s per
+  10 s of video, transparent webm; gestures `--wave` at the start, `--point`, `--open`, `--bow` at the end are welcome).
+  Autoplay: start only after the user's "I'm coming"/"Watch" click; show a captions line under the puppet (accessibility, and
+  for muted phones) and a Skip button. Playing completion enables "Go to my Circle".
+- **Jitsi variant** end to end on the dev stack with ONE real on-demand start of the `fractal-jitsi` stack (allowed only here;
+  stop it again, leave it stopped; the app's own JWT must be accepted: use deploy/jitsi/check-jwt.py as before).
+- Polish: wording read-through for non-technical users, phone layout (no real browser exists: check HTML/CSS by reading and
+  by tests), small fixes found by the Phase 6 scripted run.
+
+### Narration text (English, ~45 s; edit lightly if needed, keep it plain)
+"Hi, and welcome! I'm your guide. This is a Fractal Circle. Everyone in the meeting is split into small Circles of about five
+people. In your Circle you write one idea. Then you read the other ideas, and you rate and comment on them. Halfway through,
+the ideas are locked, and you pick the three people you trust most to speak for you. The most trusted people and the best ideas
+move on to the next Circle, and then the next, until the whole group has found its best ideas. Nobody talks over anyone, and
+everybody is heard. Ready? Let's meet your Circle!"
+
+## Status (demo)
+| Phase | What | Status |
+|---|---|---|
+| 6 | Demo engine, director, content, script | running |
+| 7 | Puppet opening + Jitsi variant + polish | not started |
