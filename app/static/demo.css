@@ -2,6 +2,7 @@
    Self-contained: every class starts with dm- so it can sit on the dark meeting pages AND the light Circle page.
    Phone first: one column, buttons at least 56px high, text 17px or more. */
 body.demo-on { padding-bottom: 260px; }
+body.demo-on.demo-compact { padding-bottom: 84px; }
 .dm-bar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 2147483000;
   max-height: 62vh; overflow-y: auto; -webkit-overflow-scrolling: touch;
@@ -65,3 +66,14 @@ body.demo-on { padding-bottom: 260px; }
 .dm-choice { margin: 0; }
 .dm-choice h2 { margin-bottom: 4px; }
 .dm-choice .btn { margin-top: 10px; }
+
+/* the footer version (Circle page): title on the left, button on the right, nothing else */
+.dm-bar.dm-compact { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; max-height: none; padding: 8px 14px calc(8px + env(safe-area-inset-bottom)); border-top-width: 2px; }
+.dm-bar.dm-compact > * { max-width: none; margin: 0; }
+.dm-bar.dm-compact .dm-line { flex: 1; min-width: 0; }
+.dm-bar.dm-compact .dm-title { margin: 0; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dm-bar.dm-compact .dm-title .dm-step { margin-right: 8px; font-size: 13px; }
+.dm-bar.dm-compact .dm-wait { margin: 0; font-size: 13px; }
+.dm-bar.dm-compact .dm-row { flex-direction: row; flex: 0 0 auto; }
+.dm-bar.dm-compact .dm-btn { width: auto; min-height: 44px; padding: 8px 16px; font-size: 16px; white-space: nowrap; }
+.dm-bar.dm-compact .dm-error { flex-basis: 100%; margin: 0; }

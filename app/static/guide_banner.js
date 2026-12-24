@@ -8,6 +8,7 @@
   var box = document.getElementById("guide-banner");
   if (!box) return;
   var skew = 0, endsAt = null, timeEl = null, lastKey = "", busy = false, refreshTimer = null;
+  var collapsed = false, collapsedFor = "";   // "Got it" folds the panel to a thin strip until the guidance changes
 
   function ctx() {
     try {
@@ -85,6 +86,22 @@
     timeEl = null;
     endsAt = a.round_ends_at ? Date.parse(a.round_ends_at) : null;
     if (!a.text) { box.hidden = true; return; }
+    var gkey = [a.step, a.text].join("|");
+    if (gkey !== collapsedFor) { collapsedFor = gkey; collapsed = false; }   // new guidance: show it in full again
+    if (collapsed) {
+      var thin = el("button", "gb-thin");
+      thin.type = "button";
+      thin.setAttribute("aria-expanded", "false");
+      thin.appendChild(el("span", "gb-thin-text", a.text));
+      timeEl = el("span", "gb-time");
+      thin.appendChild(timeEl);
+      thin.appendChild(el("span", "gb-thin-open", "Show"));
+      thin.addEventListener("click", function () { collapsed = false; draw(current || a, note); });
+      box.appendChild(thin);
+      box.hidden = false;
+      tick();
+      return;
+    }
     var wrap = el("div", "gb-box");
     wrap.setAttribute("role", "status");
     wrap.setAttribute("aria-live", "polite");
@@ -122,6 +139,11 @@
       s.addEventListener("click", function () { askForHelp(s); });
       row.appendChild(s);
     }
+    var got = el("button", "gb-link gb-got", "Got it");
+    got.type = "button";
+    got.setAttribute("aria-expanded", "true");
+    got.addEventListener("click", function () { collapsed = true; draw(current || a); });
+    row.appendChild(got);
     wrap.appendChild(row);
     if (note) wrap.appendChild(el("p", "gb-note", note));
     box.appendChild(wrap);

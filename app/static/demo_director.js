@@ -85,17 +85,30 @@
   function draw(s) {
     FMDemo.state = s;
     bar.textContent = "";
-    var head = el("div", "dm-head");
-    head.appendChild(el("span", "dm-step", "Step " + s.step + " of " + s.total));
-    head.appendChild(el("span", "dm-tag", s.version === "video" ? "Demo · with video call" : "Demo"));
-    bar.appendChild(head);
-    var dots = el("div", "dm-dots");
-    for (var i = 1; i <= s.total; i++) dots.appendChild(el("i", i < s.step ? "dm-done" : (i === s.step ? "dm-now" : "")));
-    bar.appendChild(dots);
-    bar.appendChild(el("p", "dm-title", s.title));
-    bar.appendChild(el("p", "dm-text", s.text));
+    // On the Circle page the guide banner at the top already says what to do, so the bar is only a footer:
+    // the step title and the button, no body. The invite and personal pages have no banner and keep the full text.
+    var compact = where.page === "circle";
+    bar.classList.toggle("dm-compact", compact);
+    document.body.classList.toggle("demo-compact", compact);
+    if (compact) {
+      var line = el("div", "dm-line");
+      var label = el("p", "dm-title", s.title);
+      label.insertBefore(el("span", "dm-step", s.step + "/" + s.total), label.firstChild);
+      line.appendChild(label);
+      bar.appendChild(line);
+    } else {
+      var head = el("div", "dm-head");
+      head.appendChild(el("span", "dm-step", "Step " + s.step + " of " + s.total));
+      head.appendChild(el("span", "dm-tag", s.version === "video" ? "Demo · with video call" : "Demo"));
+      bar.appendChild(head);
+      var dots = el("div", "dm-dots");
+      for (var i = 1; i <= s.total; i++) dots.appendChild(el("i", i < s.step ? "dm-done" : (i === s.step ? "dm-now" : "")));
+      bar.appendChild(dots);
+      bar.appendChild(el("p", "dm-title", s.title));
+      bar.appendChild(el("p", "dm-text", s.text));
+    }
     if (s.pending) bar.appendChild(el("p", "dm-wait", "Waiting for the others…"));
-    if (s.reminders && s.reminders.length) {
+    if (!compact && s.reminders && s.reminders.length) {
       var box = el("div", "dm-list");
       box.appendChild(el("p", "dm-small", "A real meeting would have sent you these. Nothing was sent:"));
       var ul = el("ul");
@@ -103,12 +116,12 @@
       box.appendChild(ul);
       bar.appendChild(box);
     }
-    if (s.summary && s.summary.length) {
+    if (!compact && s.summary && s.summary.length) {
       var sum = el("ul", "dm-summary");
       s.summary.forEach(function (t) { sum.appendChild(el("li", null, t)); });
       bar.appendChild(sum);
     }
-    if (s.video_note) bar.appendChild(el("p", "dm-small", s.video_note));
+    if (!compact && s.video_note) bar.appendChild(el("p", "dm-small", s.video_note));
     var row = el("div", "dm-row");
     if (s.button) {
       var b = el("button", "dm-btn dm-primary", s.button.label);
@@ -440,14 +453,10 @@
   function seen(s, forced) {
     var sig = s.stage + "|" + s.cards;
     var stageChanged = lastStage !== null && s.stage !== lastStage;
-    var changed = lastSig !== null && sig !== lastSig;
     lastSig = sig; lastStage = s.stage;
     if (where.page === "me" && window.FM && FM.refreshLive && (stageChanged || forced)) FM.refreshLive();
-    if (where.page === "circle" && changed) {
-      // the dashboard hears nothing live for guests: reload to show new ideas, unless the visitor is typing
-      if (!typing()) location.reload();
-      else if (typeof window.onNewCardsWebhook === "function") window.onNewCardsWebhook();
-    }
+    // The Circle page is NOT reloaded and "Update View" is not pushed when a round brings new ideas and comments: the
+    // visitor sees them when they press the guide's own button (or the page's Update View) at the moment they choose.
     if (s.auto && !busy) {
       var key = s.step + ":" + s.auto;
       if (key !== autoKey) {
