@@ -98,7 +98,7 @@
     got.setAttribute("aria-expanded", "true");
     got.addEventListener("click", function () { fold(gkey, true); draw(current || a); });
     row.appendChild(got);
-    wrap.appendChild(row);
+    wrap.insertBefore(row, wrap.children[1] || null);    // beside the sentence, not on a line of its own
     box.appendChild(wrap);
     box.hidden = false;
   }
