@@ -151,7 +151,8 @@ def guide(state: GuideState, now: Optional[datetime] = None) -> dict:
 
     # ---- first half of round 1: write your idea
     if s.level == 0 and s.round_status == "open" and not s.has_proposal:
-        return _answer("write_idea", "Say hello to your Circle, then write one idea. One sentence is enough.",
+        hello = "Say hello to your Circle, then click \u201cCreate Proposal\u201d below" if s.video else "Click \u201cCreate Proposal\u201d below"
+        return _answer("write_idea", hello + " and write one idea. One sentence is enough.",
                        button={"label": "Write my idea", "action": "write"}, state=s, now=now, show_time=True)
 
     # ---- a later round: the person was chosen to go on

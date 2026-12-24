@@ -736,7 +736,7 @@ _TEXT = {
                                        "Press the button to skip ahead two weeks."),
     "checkin": ("Check-in", "One hour to go and check-in is open. Press the big \"I'm coming\" button on this page. "
                             "Only people who check in are put in a Circle."),
-    "waiting": ("You are checked in", "Everyone who is coming has checked in. Press the button to start the meeting."),
+    "waiting": ("You are checked in", "Everyone who is coming has checked in. Press the button to fast-forward to the start of the meeting."),
     "opening": ("The meeting starts", "Your guide says hello and explains how a Circle works. It takes less than a minute, and you can "
                                       "skip it. Then press the button to meet your Circle."),
     "write_idea": ("Your Circle", "You are in a small Circle with five other people. Open your Circle and write ONE idea "
@@ -753,7 +753,7 @@ _TEXT = {
                                          "way. Play the demo again to see the whole thing."),
 }
 _BUTTONS = {
-    "fly": "Skip ahead 2 weeks", "open_opening": "Start the meeting", "start": "Go to my Circle",
+    "fly": "Skip ahead 2 weeks", "open_opening": "Fast-forward to the start", "start": "Go to my Circle",
     "half_time": "Jump to half time", "end_round": "End the round", "collect": "Collect the result",
 }
 _VIDEO_NOTE = ("This version has a video call for your Circle. In this demo the call is only shown, not real: the other "
@@ -810,7 +810,7 @@ async def director_state(db: AsyncSession, fractal: Fractal, member: FractalMemb
             state["pending"] = have < ARRIVALS_WANTED
             state["text"] = ("Your idea is in. Ideas from the others are on their way: " f"{have} of {ARRIVALS_WANTED} so far. "
                              "Read, give stars and write a comment while you wait.")
-    if facts.stage in ("checkin", "waiting"):
+    if facts.stage == "checkin":        # shown once: the check-in step; "checked in" does not repeat them
         state["reminders"] = await _would_have_sent(db, fractal, member.user_id)
     if facts.stage == "opening":
         state["opening"] = _opening(fractal)

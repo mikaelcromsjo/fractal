@@ -1,5 +1,13 @@
 <%!
-    import json
+    import json, os
+    from routers.meeting_pages import _STATIC
+
+    def asset(name):
+        """/static/<name>?v=<mtime>: a phone never keeps an old banner or demo script after a change."""
+        try:
+            return "/static/%s?v=%d" % (name, int(os.path.getmtime(os.path.join(_STATIC, name))))
+        except OSError:
+            return "/static/" + name
 
     def js(value):
         """A value as a JavaScript literal that is safe inside <script>."""
@@ -18,9 +26,9 @@
     <title>Telegram WebApp Fractal App</title>
     <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48dGV4dCB5PSIuOWVtIiBmb250LXNpemU9IjkwIj7inYTvuI88L3RleHQ+PC9zdmc+">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <link rel="stylesheet" href="/static/guide_banner.css">
+    <link rel="stylesheet" href="${asset('guide_banner.css')}">
 % if context.get('demo_mode', False):
-    <link rel="stylesheet" href="/static/demo.css">
+    <link rel="stylesheet" href="${asset('demo.css')}">
 % endif
     <style>
 
@@ -1810,9 +1818,9 @@ if (currentRepPoints == 3) {
     </script>
 </%text>
 
-<script src="/static/guide_banner.js"></script>
+<script src="${asset('guide_banner.js')}"></script>
 % if context.get('demo_mode', False):
-<script src="/static/demo_director.js"></script>
+<script src="${asset('demo_director.js')}"></script>
 % endif
 </body>
 </html>

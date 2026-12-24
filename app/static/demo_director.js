@@ -146,7 +146,7 @@
     FMDemo.state = s;
     bar.textContent = "";
     var onCircle = where.page === "circle";
-    var links = [];     // text links for the top panel; with no step button the first one moves to the footer
+    var links = [];     // text links for the top panel
     if (s.circle_path && s.stage !== "opening" && !onCircle && (s.stage === "write_idea" || s.stage === "done" || !s.button)) {
       links.push(link(s.circle_label || "Open my Circle", s.stage === "done" && s.result_path ? s.result_path : s.circle_path, "dm-link", function (a) {
         if (s.stage === "done") { a.target = "_blank"; a.rel = "noopener"; } else a.addEventListener("click", openCircle);
@@ -160,7 +160,7 @@
     }
     (s.links || []).forEach(function (l) { links.push(link(l.label, l.href, "dm-link")); });
 
-    // the footer: step lines, "Step n of N", the one button. With no button, the first link takes its place.
+    // the footer: step lines, "Step n of N", the step button (none while the opening plays). Links stay in the top panel.
     var line = el("div", "dm-line");
     var dots = el("div", "dm-dots");
     for (var i = 1; i <= s.total; i++) dots.appendChild(el("i", i < s.step ? "dm-done" : (i === s.step ? "dm-now" : "")));
@@ -168,17 +168,13 @@
     line.appendChild(el("span", "dm-step", "Step " + s.step + " of " + s.total));
     if (s.pending) line.appendChild(el("span", "dm-wait", "Waiting for the others…"));
     var row = el("div", "dm-row");
-    if (s.button) {
+    if (s.button && s.stage !== "opening") {          // the opening has its own "Go to my Circle" under the video
       var b = el("button", "dm-btn dm-primary", s.button.label);
       b.type = "button";
       b.id = "demo-step-btn";
-      b.disabled = busy || (s.stage === "opening" && !FMDemo.openingDone);
+      b.disabled = busy;
       b.addEventListener("click", function () { press(s); });
       row.appendChild(b);
-    } else if (links.length) {
-      var first = links.shift();
-      first.className = "dm-btn dm-primary";
-      row.appendChild(first);
     }
     line.appendChild(row);
     bar.appendChild(line);
@@ -298,7 +294,7 @@
     return 0;
   }
 
-  FMDemo.renderOpening = function (box, opening, done) {
+  FMDemo.renderOpening = function (box, opening, done, go) {
     var cues = cuesOf(opening);
     var still = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     var alive = true, finished = false, avatar = null, source = null, raf = 0, voiceAsked = false;
@@ -323,7 +319,9 @@
     var row = el("div", "dm-opening-row");
     var play = el("button", "dm-btn dm-primary", "Tap to hear the welcome");
     play.type = "button"; play.id = "demo-opening-play"; play.hidden = true;
-    var skip = el("button", "dm-btn", "Skip");
+    // with `go` (the real demo) the one button under the video is "Go to my Circle": it stops the welcome if it still plays,
+    // then goes on. Without it (older callers) it is a plain "Skip".
+    var skip = el("button", go ? "dm-btn dm-primary" : "dm-btn", go ? "Go to my Circle" : "Skip");
     skip.type = "button"; skip.id = "demo-opening-skip";
     row.appendChild(play); row.appendChild(skip);
     box.appendChild(row);
@@ -343,7 +341,7 @@
       if (finished) return;
       finished = true;
       if (source) { try { source.onended = null; source.stop(); } catch (e) { /* already stopped */ } source = null; }
-      play.hidden = true; skip.hidden = true;
+      play.hidden = true; if (!go) skip.hidden = true;
       cap.hidden = true;
       hint.textContent = "Ready! Press the button below to go to your Circle.";
       hint.hidden = false;
@@ -357,7 +355,7 @@
       if (audio.ctx) audio.ctx.removeEventListener("statechange", woke);
       if (source) { try { source.onended = null; source.stop(); } catch (e) { /* already stopped */ } source = null; }
     };
-    skip.addEventListener("click", function () { finish(); });
+    skip.addEventListener("click", function () { finish(); if (go) go(); });
 
     function startTimer() { run.mode = "timer"; run.t0 = performance.now(); }
     function startVoice(buffer) {
@@ -435,11 +433,7 @@
     wrap.appendChild(box);
     document.body.appendChild(wrap);
     FMDemo.openingDone = false;
-    FMDemo.renderOpening(box, opening, function () {
-      FMDemo.openingDone = true;
-      var btn = document.getElementById("demo-step-btn");
-      if (btn) btn.disabled = busy;
-    });
+    FMDemo.renderOpening(box, opening, function () { FMDemo.openingDone = true; }, function () { press(FMDemo.state); });
   }
 
   // ---------------------------------------------------------------- time flies
@@ -466,11 +460,12 @@
     if (busy) return;
     busy = true;
     if (s.button && (s.button.action === "open_opening" || s.button.action === "start")) FMDemo.prime();   // a tap wakes the sound
-    var btn = document.getElementById("demo-step-btn");
+    var btn = document.getElementById("demo-step-btn") || document.getElementById("demo-opening-skip");
+    var label = btn ? btn.textContent : "";
     if (btn) { btn.disabled = true; btn.textContent = "One moment…"; }
     call("POST", API + "/step", { from: s.step, action: s.button ? s.button.action : s.auto }).then(function (res) {
       busy = false;
-      if (!res.ok) { draw(s); showError(plain(res)); return; }
+      if (!res.ok) { draw(s); if (btn) { btn.disabled = false; btn.textContent = label; } showError(plain(res)); return; }
       var moments = res.data.moments;
       return flyOverlay(moments).then(function () { after(res.data); });
     });
