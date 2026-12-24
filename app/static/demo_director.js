@@ -97,6 +97,18 @@
     try { if (on) sessionStorage.setItem(FOLD, k); else sessionStorage.removeItem(FOLD); } catch (e) { /* not remembered */ }
   }
 
+  // is this exact heading already written on the page itself (not in our own panels)?
+  function onPage(text) {
+    var main = document.querySelector("main") || document.body, t = String(text || "").trim().toLowerCase();
+    if (!t) return false;
+    var nodes = main.querySelectorAll("h1, h2, .status, .lead");
+    for (var i = 0; i < nodes.length; i++) {
+      var n = (nodes[i].textContent || "").trim().toLowerCase();
+      if (n === t || n.indexOf(t) === 0) return true;
+    }
+    return false;
+  }
+
   function drawTop(s, links) {
     top.textContent = "";
     var key = s.step + "|" + s.title;
@@ -110,9 +122,8 @@
       top.appendChild(thin);
       return;
     }
-    top.appendChild(el("p", "dm-title", s.title));
+    if (!onPage(s.title)) top.appendChild(el("p", "dm-title", s.title));     // the page may already say it ("You are checked in")
     top.appendChild(el("p", "dm-text", s.text));
-    if (s.pending) top.appendChild(el("p", "dm-wait", "Waiting for the others…"));
     if (s.reminders && s.reminders.length) {
       top.appendChild(el("p", "dm-small", "A real meeting would have sent you these. Nothing was sent:"));
       var ul = el("ul", "dm-summary");
@@ -124,7 +135,6 @@
       s.summary.forEach(function (t) { sum.appendChild(el("li", null, t)); });
       top.appendChild(sum);
     }
-    if (s.video_note) top.appendChild(el("p", "dm-small", s.video_note));
     var row = el("div", "dm-top-row");
     links.forEach(function (l) { row.appendChild(l); });
     var got = el("button", "dm-top-got", "Got it");
@@ -146,18 +156,9 @@
     FMDemo.state = s;
     bar.textContent = "";
     var onCircle = where.page === "circle";
-    var links = [];     // text links for the top panel
-    if (s.circle_path && s.stage !== "opening" && !onCircle && (s.stage === "write_idea" || s.stage === "done" || !s.button)) {
-      links.push(link(s.circle_label || "Open my Circle", s.stage === "done" && s.result_path ? s.result_path : s.circle_path, "dm-link", function (a) {
-        if (s.stage === "done") { a.target = "_blank"; a.rel = "noopener"; } else a.addEventListener("click", openCircle);
-      }));
-    }
-    if (s.circle_path && onCircle && s.stage === "done" && s.result_path) {
-      links.push(link("See the result", s.result_path, "dm-link", function (a) { a.target = "_blank"; a.rel = "noopener"; }));
-    }
-    if (s.call_path && where.page !== "call") {
-      links.push(link("Join your Circle's call", s.call_path, "dm-link", function (a) { a.id = "demo-bar-call"; }));
-    }
+    // "Open my Circle", "Join your Circle's call" and the video note are already on the personal page (and the Circle page
+    // has its own buttons), so the top panel repeats none of them. Only the links the page lacks stay (Play again ...).
+    var links = [];
     (s.links || []).forEach(function (l) { links.push(link(l.label, l.href, "dm-link")); });
 
     // the footer: step lines, "Step n of N", the step button (none while the opening plays). Links stay in the top panel.
@@ -175,6 +176,11 @@
       b.disabled = busy;
       b.addEventListener("click", function () { press(s); });
       row.appendChild(b);
+    } else if (onCircle && links.length) {
+      // the Circle page has no top panel of ours, so the end-of-demo link ("Make your own meeting") is the footer's button
+      var next = links.shift();
+      next.className = "dm-btn dm-primary";
+      row.appendChild(next);
     }
     line.appendChild(row);
     bar.appendChild(line);
@@ -313,9 +319,6 @@
     var cap = el("p", "dm-caption");
     cap.setAttribute("aria-live", "polite");
     box.appendChild(cap);
-    var hint = el("p", "dm-opening-hint");
-    hint.hidden = true;
-    box.appendChild(hint);
     var row = el("div", "dm-opening-row");
     var play = el("button", "dm-btn dm-primary", "Tap to hear the welcome");
     play.type = "button"; play.id = "demo-opening-play"; play.hidden = true;
@@ -343,8 +346,6 @@
       if (source) { try { source.onended = null; source.stop(); } catch (e) { /* already stopped */ } source = null; }
       play.hidden = true; if (!go) skip.hidden = true;
       cap.hidden = true;
-      hint.textContent = "Ready! Press the button below to go to your Circle.";
-      hint.hidden = false;
       done();
     }
     var woke = function () { if (!source && !finished && alive && audio.ctx.state === "running") tryVoice(false); };
