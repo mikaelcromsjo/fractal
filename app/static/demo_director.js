@@ -1,4 +1,5 @@
 /* The demo director: the floating bar that walks a visitor through the demo script ("Step 3 of 10" and ONE big button).
+   (Now a thin footer: step lines, "Step n of N" and one button. The words are in a top panel, #demo-top.)
    Loaded only on demo pages: the invite page and the personal page of a demo meeting (templates/meeting_base.html,
    `demo` set by routers/meeting_pages.py) and the Circle page when it is opened as /app?fractal_id=<id>&demo=1.
    It never decides anything: the server (services/demo_service.py) says where the visitor is and what the button does;
@@ -82,46 +83,90 @@
     } catch (e) { /* the link still opens the app */ }
   }
 
+  // The bottom bar is a thin footer on every page and every step: the coloured step lines, "Step n of N", ONE button.
+  // Everything that needs words (title, text, reminders, summary, extra links) goes in the top panel (#demo-top). On the
+  // Circle page the top is the guide banner (static/guide_banner.js), so no demo panel is drawn there.
+  var top = el("div", "dm-top"), foldedFor = "";
+  top.id = "demo-top";
+  top.setAttribute("role", "region");
+  top.setAttribute("aria-label", "Demo guide");
+  var FOLD = "fractal_demo_folded";
+  function isFolded(k) { try { return sessionStorage.getItem(FOLD) === k; } catch (e) { return foldedFor === k; } }
+  function setFolded(k, on) {
+    foldedFor = on ? k : "";
+    try { if (on) sessionStorage.setItem(FOLD, k); else sessionStorage.removeItem(FOLD); } catch (e) { /* not remembered */ }
+  }
+
+  function drawTop(s, links) {
+    top.textContent = "";
+    var key = s.step + "|" + s.title;
+    if (isFolded(key)) {
+      var thin = el("button", "dm-top-thin");
+      thin.type = "button";
+      thin.setAttribute("aria-expanded", "false");
+      thin.appendChild(el("span", "dm-top-thin-text", s.title));
+      thin.appendChild(el("span", "dm-top-open", "Show"));
+      thin.addEventListener("click", function () { setFolded(key, false); drawTop(FMDemo.state, links); });
+      top.appendChild(thin);
+      return;
+    }
+    top.appendChild(el("p", "dm-title", s.title));
+    top.appendChild(el("p", "dm-text", s.text));
+    if (s.pending) top.appendChild(el("p", "dm-wait", "Waiting for the others…"));
+    if (s.reminders && s.reminders.length) {
+      top.appendChild(el("p", "dm-small", "A real meeting would have sent you these. Nothing was sent:"));
+      var ul = el("ul", "dm-summary");
+      s.reminders.forEach(function (t) { ul.appendChild(el("li", null, t)); });
+      top.appendChild(ul);
+    }
+    if (s.summary && s.summary.length) {
+      var sum = el("ul", "dm-summary");
+      s.summary.forEach(function (t) { sum.appendChild(el("li", null, t)); });
+      top.appendChild(sum);
+    }
+    if (s.video_note) top.appendChild(el("p", "dm-small", s.video_note));
+    var row = el("div", "dm-top-row");
+    links.forEach(function (l) { row.appendChild(l); });
+    var got = el("button", "dm-top-got", "Got it");
+    got.type = "button";
+    got.setAttribute("aria-expanded", "true");
+    got.addEventListener("click", function () { setFolded(key, true); drawTop(FMDemo.state, links); });
+    row.appendChild(got);
+    top.appendChild(row);
+  }
+
+  function link(label, href, cls, extra) {
+    var x = el("a", cls, label);
+    x.href = href;
+    if (extra) extra(x);
+    return x;
+  }
+
   function draw(s) {
     FMDemo.state = s;
     bar.textContent = "";
-    // On the Circle page the guide banner at the top already says what to do, so the bar is only a footer:
-    // the step title and the button, no body. The invite and personal pages have no banner and keep the full text.
-    var compact = where.page === "circle";
-    bar.classList.toggle("dm-compact", compact);
-    document.body.classList.toggle("demo-compact", compact);
-    if (compact) {
-      var line = el("div", "dm-line");
-      var label = el("p", "dm-title", s.title);
-      label.insertBefore(el("span", "dm-step", s.step + "/" + s.total), label.firstChild);
-      line.appendChild(label);
-      bar.appendChild(line);
-    } else {
-      var head = el("div", "dm-head");
-      head.appendChild(el("span", "dm-step", "Step " + s.step + " of " + s.total));
-      head.appendChild(el("span", "dm-tag", s.version === "video" ? "Demo · with video call" : "Demo"));
-      bar.appendChild(head);
-      var dots = el("div", "dm-dots");
-      for (var i = 1; i <= s.total; i++) dots.appendChild(el("i", i < s.step ? "dm-done" : (i === s.step ? "dm-now" : "")));
-      bar.appendChild(dots);
-      bar.appendChild(el("p", "dm-title", s.title));
-      bar.appendChild(el("p", "dm-text", s.text));
+    var onCircle = where.page === "circle";
+    var links = [];     // text links for the top panel; with no step button the first one moves to the footer
+    if (s.circle_path && s.stage !== "opening" && !onCircle && (s.stage === "write_idea" || s.stage === "done" || !s.button)) {
+      links.push(link(s.circle_label || "Open my Circle", s.stage === "done" && s.result_path ? s.result_path : s.circle_path, "dm-link", function (a) {
+        if (s.stage === "done") { a.target = "_blank"; a.rel = "noopener"; } else a.addEventListener("click", openCircle);
+      }));
     }
-    if (s.pending) bar.appendChild(el("p", "dm-wait", "Waiting for the others…"));
-    if (!compact && s.reminders && s.reminders.length) {
-      var box = el("div", "dm-list");
-      box.appendChild(el("p", "dm-small", "A real meeting would have sent you these. Nothing was sent:"));
-      var ul = el("ul");
-      s.reminders.forEach(function (t) { ul.appendChild(el("li", null, t)); });
-      box.appendChild(ul);
-      bar.appendChild(box);
+    if (s.circle_path && onCircle && s.stage === "done" && s.result_path) {
+      links.push(link("See the result", s.result_path, "dm-link", function (a) { a.target = "_blank"; a.rel = "noopener"; }));
     }
-    if (!compact && s.summary && s.summary.length) {
-      var sum = el("ul", "dm-summary");
-      s.summary.forEach(function (t) { sum.appendChild(el("li", null, t)); });
-      bar.appendChild(sum);
+    if (s.call_path && where.page !== "call") {
+      links.push(link("Join your Circle's call", s.call_path, "dm-link", function (a) { a.id = "demo-bar-call"; }));
     }
-    if (!compact && s.video_note) bar.appendChild(el("p", "dm-small", s.video_note));
+    (s.links || []).forEach(function (l) { links.push(link(l.label, l.href, "dm-link")); });
+
+    // the footer: step lines, "Step n of N", the one button. With no button, the first link takes its place.
+    var line = el("div", "dm-line");
+    var dots = el("div", "dm-dots");
+    for (var i = 1; i <= s.total; i++) dots.appendChild(el("i", i < s.step ? "dm-done" : (i === s.step ? "dm-now" : "")));
+    bar.appendChild(dots);
+    line.appendChild(el("span", "dm-step", "Step " + s.step + " of " + s.total));
+    if (s.pending) line.appendChild(el("span", "dm-wait", "Waiting for the others…"));
     var row = el("div", "dm-row");
     if (s.button) {
       var b = el("button", "dm-btn dm-primary", s.button.label);
@@ -130,31 +175,19 @@
       b.disabled = busy || (s.stage === "opening" && !FMDemo.openingDone);
       b.addEventListener("click", function () { press(s); });
       row.appendChild(b);
+    } else if (links.length) {
+      var first = links.shift();
+      first.className = "dm-btn dm-primary";
+      row.appendChild(first);
     }
-    var onCircle = where.page === "circle";
-    if (s.circle_path && s.stage !== "opening" && !onCircle && (s.stage === "write_idea" || s.stage === "done" || !s.button)) {
-      var a = el("a", "dm-btn" + (s.button ? "" : " dm-primary"), s.circle_label || "Open my Circle");
-      a.href = s.stage === "done" && s.result_path ? s.result_path : s.circle_path;
-      if (s.stage === "done") { a.target = "_blank"; a.rel = "noopener"; } else a.addEventListener("click", openCircle);
-      row.appendChild(a);
+    line.appendChild(row);
+    bar.appendChild(line);
+
+    if (onCircle) { if (top.parentNode) top.parentNode.removeChild(top); }
+    else {
+      if (!top.parentNode) document.body.insertBefore(top, document.body.firstChild);
+      drawTop(s, links);
     }
-    if (s.circle_path && onCircle && where.page === "circle" && s.stage === "done" && s.result_path) {
-      var r = el("a", "dm-btn", "See the result");
-      r.href = s.result_path; r.target = "_blank"; r.rel = "noopener";
-      row.appendChild(r);
-    }
-    if (s.call_path && where.page !== "call") {
-      var c = el("a", "dm-btn", "Join your Circle's call");
-      c.id = "demo-bar-call";
-      c.href = s.call_path;
-      row.appendChild(c);
-    }
-    (s.links || []).forEach(function (l) {
-      var x = el("a", "dm-btn" + (l.primary ? " dm-primary" : ""), l.label);
-      x.href = l.href;
-      row.appendChild(x);
-    });
-    if (row.childNodes.length) bar.appendChild(row);
     if (s.stage === "opening" && s.opening) drawOpening(s.opening);
     else removeOpening();
   }
@@ -452,11 +485,13 @@
   // ---------------------------------------------------------------- following the server
   function seen(s, forced) {
     var sig = s.stage + "|" + s.cards;
+    var changed = lastSig !== null && sig !== lastSig;
     var stageChanged = lastStage !== null && s.stage !== lastStage;
     lastSig = sig; lastStage = s.stage;
     if (where.page === "me" && window.FM && FM.refreshLive && (stageChanged || forced)) FM.refreshLive();
-    // The Circle page is NOT reloaded and "Update View" is not pushed when a round brings new ideas and comments: the
-    // visitor sees them when they press the guide's own button (or the page's Update View) at the moment they choose.
+    // New ideas or comments on the Circle page: never reload by itself; the page's "Update View" button flashes and the
+    // visitor presses it when ready (the guide banner remembers whether it was folded).
+    if (where.page === "circle" && changed && typeof window.onNewCardsWebhook === "function") window.onNewCardsWebhook();
     if (s.auto && !busy) {
       var key = s.step + ":" + s.auto;
       if (key !== autoKey) {
@@ -486,12 +521,16 @@
     });
   }
   function gone() {
+    if (top.parentNode) top.parentNode.removeChild(top);
     bar.textContent = "";
-    bar.appendChild(el("p", "dm-title", "This demo has ended"));
-    bar.appendChild(el("p", "dm-text", "Demos are removed after a day."));
+    var line = el("div", "dm-line");
+    line.appendChild(el("span", "dm-step", "This demo has ended (demos are removed after a day)"));
+    var row = el("div", "dm-row");
     var a = el("a", "dm-btn dm-primary", "Play again");
     a.href = "/demo";
-    bar.appendChild(a);
+    row.appendChild(a);
+    line.appendChild(row);
+    bar.appendChild(line);
     try { localStorage.removeItem("fractal_demo"); } catch (e) { /* nothing to remove */ }
   }
 

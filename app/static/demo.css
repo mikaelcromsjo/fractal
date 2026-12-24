@@ -1,38 +1,52 @@
 /* The demo director bar (static/demo_director.js) and the /demo start page extras.
    Self-contained: every class starts with dm- so it can sit on the dark meeting pages AND the light Circle page.
    Phone first: one column, buttons at least 56px high, text 17px or more. */
-body.demo-on { padding-bottom: 260px; }
-body.demo-on.demo-compact { padding-bottom: 84px; }
+body.demo-on { padding-bottom: 84px; }
+
+/* the footer: thin on every page and step. Step lines, "Step n of N", one button. No body text. */
 .dm-bar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 2147483000;
-  max-height: 62vh; overflow-y: auto; -webkit-overflow-scrolling: touch;
-  padding: 12px 16px calc(14px + env(safe-area-inset-bottom));
-  background: #0b2a3a; color: #eaf6fc; border-top: 3px solid #5fd4e8;
-  box-shadow: 0 -6px 24px rgba(0, 0, 0, .35); font: 17px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  padding: 6px 14px calc(8px + env(safe-area-inset-bottom));
+  background: #0b2a3a; color: #eaf6fc; border-top: 2px solid #5fd4e8;
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, .35); font: 16px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 .dm-bar > * { max-width: 560px; margin-left: auto; margin-right: auto; }
-.dm-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-.dm-step { font-weight: 700; color: #5fd4e8; font-size: 15px; letter-spacing: .02em; }
-.dm-tag { font-size: 13px; color: #9db1c6; }
-.dm-dots { display: flex; gap: 5px; margin: 6px auto 8px; }
+.dm-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dm-step { font-weight: 700; color: #5fd4e8; font-size: 14px; letter-spacing: .02em; }
+.dm-dots { display: flex; gap: 5px; margin: 0 auto 6px; }
 .dm-dots i { flex: 1; height: 5px; border-radius: 3px; background: #1e4256; }
 .dm-dots i.dm-done { background: #3a8fa3; }
 .dm-dots i.dm-now { background: #5fd4e8; }
-.dm-title { margin: 0 auto 4px; font-weight: 700; font-size: 19px; color: #fff; }
-.dm-text { margin: 0 auto 10px; }
-.dm-small { margin: 6px auto; font-size: 14px; color: #b9ccd9; }
-.dm-wait { margin: 0 auto 10px; font-size: 15px; color: #f2c35f; }
-.dm-error { margin: 8px auto 0; color: #ff9d94; font-weight: 600; }
-.dm-list ul, .dm-summary { margin: 4px auto 10px; padding-left: 22px; }
-.dm-summary li, .dm-list li { margin-bottom: 4px; }
-.dm-row { display: flex; flex-direction: column; gap: 8px; }
+.dm-wait { font-size: 13px; color: #f2c35f; margin: 0; }
+.dm-error { margin: 6px auto 0; color: #ff9d94; font-weight: 600; font-size: 14px; }
+.dm-row { display: flex; flex: 0 0 auto; gap: 8px; }
 .dm-btn {
   display: flex; align-items: center; justify-content: center; text-align: center; box-sizing: border-box;
-  width: 100%; min-height: 56px; padding: 12px 18px; border-radius: 12px; border: 2px solid #5fd4e8;
-  background: transparent; color: #eaf6fc; font: inherit; font-weight: 700; font-size: 18px; cursor: pointer; text-decoration: none;
+  min-height: 44px; padding: 8px 18px; border-radius: 10px; border: 2px solid #5fd4e8; white-space: nowrap;
+  background: transparent; color: #eaf6fc; font: inherit; font-weight: 700; font-size: 16px; cursor: pointer; text-decoration: none;
 }
 .dm-btn.dm-primary { background: #5fd4e8; color: #04151c; }
 .dm-btn[disabled] { opacity: .55; cursor: wait; }
+
+/* the top panel: all the words of the step (pages without the Circle's guide banner). "Got it" folds it to a thin strip. */
+.dm-top {
+  position: sticky; top: 0; z-index: 2147482800; margin: 0; padding: 10px 16px 8px;
+  background: #0b2a3a; color: #eaf6fc; border-bottom: 2px solid #5fd4e8; box-shadow: 0 2px 10px rgba(0, 0, 0, .3);
+  font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+.dm-top > * { max-width: 560px; margin-left: auto; margin-right: auto; }
+.dm-top .dm-title { margin: 0 auto 2px; font-weight: 700; font-size: 18px; color: #fff; }
+.dm-top .dm-text { margin: 0 auto 6px; }
+.dm-top .dm-small { margin: 4px auto; font-size: 14px; color: #b9ccd9; }
+.dm-top .dm-wait { margin: 0 auto 6px; }
+.dm-summary { margin: 4px auto 8px; padding-left: 22px; }
+.dm-summary li { margin-bottom: 4px; }
+.dm-top-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+.dm-link { color: #5fd4e8; font-weight: 700; text-decoration: underline; padding: 8px 0; min-height: 24px; }
+.dm-top-got { margin-left: auto; background: none; border: none; color: #5fd4e8; text-decoration: underline; font: inherit; font-size: 15px; cursor: pointer; padding: 8px 4px; min-height: 40px; }
+.dm-top-thin { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 560px; margin: -4px auto; min-height: 32px; padding: 2px 0; box-sizing: border-box; background: none; border: none; color: #eaf6fc; font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+.dm-top-thin-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.dm-top-open { color: #5fd4e8; text-decoration: underline; }
 
 /* "time flies" */
 .dm-fly {
@@ -46,7 +60,7 @@ body.demo-on.demo-compact { padding-bottom: 84px; }
 /* the opening: the puppet on a soft background, captions underneath (static/demo_director.js FMDemo.renderOpening) */
 .dm-opening {
   position: fixed; left: 0; right: 0; top: 0; bottom: 0; z-index: 2147482900; display: flex; align-items: flex-start;
-  justify-content: center; overflow-y: auto; padding: 18px 14px 300px; background: rgba(4, 12, 20, .9);
+  justify-content: center; overflow-y: auto; padding: 18px 14px 110px; background: rgba(4, 12, 20, .9);
 }
 .dm-opening-box { width: 100%; max-width: 560px; background: #0d1420; color: #dbe7f0; border: 1px solid #2f5064; border-radius: 14px; padding: 18px 16px; }
 .dm-opening-box h2 { margin: 0 0 10px; color: #fff; font-size: 1.4rem; }
@@ -67,13 +81,3 @@ body.demo-on.demo-compact { padding-bottom: 84px; }
 .dm-choice h2 { margin-bottom: 4px; }
 .dm-choice .btn { margin-top: 10px; }
 
-/* the footer version (Circle page): title on the left, button on the right, nothing else */
-.dm-bar.dm-compact { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; max-height: none; padding: 8px 14px calc(8px + env(safe-area-inset-bottom)); border-top-width: 2px; }
-.dm-bar.dm-compact > * { max-width: none; margin: 0; }
-.dm-bar.dm-compact .dm-line { flex: 1; min-width: 0; }
-.dm-bar.dm-compact .dm-title { margin: 0; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dm-bar.dm-compact .dm-title .dm-step { margin-right: 8px; font-size: 13px; }
-.dm-bar.dm-compact .dm-wait { margin: 0; font-size: 13px; }
-.dm-bar.dm-compact .dm-row { flex-direction: row; flex: 0 0 auto; }
-.dm-bar.dm-compact .dm-btn { width: auto; min-height: 44px; padding: 8px 16px; font-size: 16px; white-space: nowrap; }
-.dm-bar.dm-compact .dm-error { flex-basis: 100%; margin: 0; }

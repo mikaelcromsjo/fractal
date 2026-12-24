@@ -248,6 +248,13 @@ body {
     color: white;
 }
 
+/* "Update View" flashes when new contributions are waiting */
+#more-btn.btn-highlight { animation: flash 1s ease-in-out infinite; }
+@keyframes flash {
+    0%, 100% { background: #0088cc; box-shadow: 0 0 0 0 rgba(245, 166, 35, 0); }
+    50% { background: #f5a623; box-shadow: 0 0 0 6px rgba(245, 166, 35, .45); }
+}
+
 @keyframes pulse {
     0%, 100% {
         transform: scale(1);
@@ -592,6 +599,8 @@ p{
             flex: 1;
             min-width: 0;
         }
+        #round-time { font-size: 13px; color: #3d5a68; white-space: nowrap; }
+        #round-time:empty { display: none; }
         #status-actions {
             display: flex;
             gap: 8px;
@@ -739,6 +748,7 @@ p{
 
 <div id="status-panel">
     <p id="status">Authenticating...</p>
+    <span id="round-time" aria-live="off"></span>
     <div id="status-actions">
         <button id="exit-fractal-btn" type="button">Exit fractal</button>
         <button id="logout-btn" type="button">Logout</button>
@@ -1656,7 +1666,7 @@ function onNewCardsWebhook() {
     // ✅ Option 1: Pulse animation + change text + color
     moreBtn.textContent = "Update View";
     moreBtn.classList.add("btn-highlight");
-    moreBtn.style.animation = "pulse 1s infinite";
+    moreBtn.style.animation = "";   // the flash comes from #more-btn.btn-highlight
 }
 
 // When user clicks
@@ -1668,7 +1678,7 @@ document.getElementById("more-btn").addEventListener("click", () => {
     const moreBtn = document.getElementById("more-btn");
     moreBtn.textContent = "Update View";
     moreBtn.classList.remove("btn-highlight");
-    moreBtn.style.animation = "none";
+    moreBtn.style.animation = "";
 });
 
 function showHiddenComments(proposalId) {
