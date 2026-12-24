@@ -167,8 +167,8 @@ async def demo_start_form(request: Request, db: AsyncSession = Depends(get_db)):
 async def demo_call_page(slug: str, token: str, request: Request, db: AsyncSession = Depends(get_db)):
     """The SIMULATED call of the "With video call" version ("Join your Circle's call" on the personal page links here).
     It never touches Jitsi: no JWT, no wake file, no sound, no camera. templates/demo_call.html draws the tiles (silent
-    moving puppets, static/demo_call.js) from `call` = demo_service.call_info(...). No director bar here: the call is
-    full screen and "Leave" goes back to the personal page."""
+    moving puppets, static/demo_call.js) from `call` = demo_service.call_info(...). The director bars (footer and top panel) stay on this page: the call is a step of the
+    video version; "Leave" ends it and goes back to the personal page."""
     if (blocked := meeting_pages._probing_page(request)) is not None:
         return blocked
     try:
@@ -186,4 +186,5 @@ async def demo_call_page(slug: str, token: str, request: Request, db: AsyncSessi
         meetings_router.note_bad_link(request, exc)
         return meeting_pages.error_page(request, exc)
     return meeting_pages.render(request, "demo_call.html", private=True, page="call", title="Your Circle's call (demo)",
-                                call=call, me_path=meetings.personal_path(fractal, member))
+                                call=call, me_path=meetings.personal_path(fractal, member),
+                                demo=demo_service.page_info(fractal))

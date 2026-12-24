@@ -84,6 +84,11 @@ async def play_to_circle(client, db_factory, version="standard", seed=5):
     assert r.status_code == 200
     await p.press()                                        # start the meeting (opening card)
     s = await p.press()                                    # go to my circle
+    if version == "video":                                 # the video version starts with the call: one more step, a one-hour meeting
+        assert s["stage"] == "call" and s["step"] == 6 and s["total"] == 11 and "one hour" in s["text"], s
+        assert s["button"]["action"] == "end_call" and s["call_path"] and s["call_text"]
+        s = await p.press()                                # leave the call
+        assert s["step"] == 7 and s["total"] == 11
     assert s["stage"] == "write_idea", s
     return p
 
@@ -620,8 +625,9 @@ async def test_the_call_page_shows_the_people_escaped_and_has_no_sound_or_camera
     for text in ("Demo call, simulated", 'id="demo-call-raise"', 'id="demo-call-you"', ">You<", "demo_call.js", "demo_call.css"):
         assert text in r.text
     assert r.text.count('class="dc-tile dc-puppet"') >= 4 and "<audio" not in r.text and "<video" not in r.text
-    assert "external_api" not in r.text and "jitsi" not in r.text.lower() and "demo_director.js" not in r.text
-    assert "media-src" not in r.headers["content-security-policy"] and "script-src 'self';" in r.headers["content-security-policy"]
+    assert "external_api" not in r.text and "jitsi" not in r.text.lower()
+    assert "demo_director.js" in r.text and "demo.css" in r.text       # the footer and the top panel stay on the call (a step of the video version)
+    assert "script-src 'self';" in r.headers["content-security-policy"]
     real = demo_service.call_info
 
     async def evil(db_, f, m):

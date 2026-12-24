@@ -34,6 +34,10 @@ The script, as the visitor sees it (STAGES, "Step N of 10"):
    9 final       the new LAST Circle: information only  (automatic step: more activity)  [Skip to end]
   10 done        what you just saw; "Make your own meeting", "Play again"
 
+The "With video call" version has ONE more step, 11 in all: "call" comes right after the opening (before write_idea). Its first
+meeting is set to ONE hour (round_time 60), the Circle starts with the (simulated) call, and the director bars stay on the
+call page; "Leave the call" ends the step. A visitor who writes an idea without the call simply moves on to "rate".
+
 Nothing here logs tokens or secrets.
 """
 import asyncio
@@ -80,6 +84,15 @@ TOTAL_STEPS = 10
 
 STAGES = ("invite", "signed_up", "checkin", "waiting", "opening", "write_idea", "rate", "pick_reps", "final", "done")
 STEP_NO = {name: i + 1 for i, name in enumerate(STAGES)}
+# the video version has the call as one more step, between the opening and the idea
+STAGES_VIDEO = STAGES[:5] + ("call",) + STAGES[5:]
+STEP_NO_VIDEO = {name: i + 1 for i, name in enumerate(STAGES_VIDEO)}
+TOTAL_STEPS_VIDEO = len(STAGES_VIDEO)
+VIDEO_ROUND_MINUTES = 60             # the first meeting of the video version: one hour (the default of a first meeting)
+
+
+def total_steps(version: Optional[str]) -> int:
+    return TOTAL_STEPS_VIDEO if version == "video" else TOTAL_STEPS
 
 # the label shown for a message that would have gone out (notification_log kind -> words)
 WOULD_HAVE_SENT = {
@@ -121,7 +134,8 @@ def page_info(fractal: Fractal) -> Optional[dict]:
     if not is_demo(fractal):
         return None
     meta = fractal.meta or {}
-    return {"slug": fractal.slug, "version": meta.get("demo_version", "standard"), "total": TOTAL_STEPS}
+    return {"slug": fractal.slug, "version": meta.get("demo_version", "standard"),
+            "total": total_steps(meta.get("demo_version"))}
 
 
 def _rng(fractal: Fractal, purpose: str) -> random.Random:
@@ -234,7 +248,7 @@ async def create_demo(db: AsyncSession, version: str = "standard", *, seed: Opti
     theme = content.theme()
     created = await meetings.create_meeting(
         db, name=theme["name"], description=theme["description"], start_at=now + SIGNUP_LEAD,
-        round_time=ROUND_MINUTES, group_size=GROUP_SIZE, min_participants=4, max_participants=MAX_PARTICIPANTS,
+        round_time=VIDEO_ROUND_MINUTES if version == "video" else ROUND_MINUTES, group_size=GROUP_SIZE, min_participants=4, max_participants=MAX_PARTICIPANTS,
         checkin_minutes=CHECKIN_MINUTES,
         video=None, now=now)   # the "video" version SIMULATES the call (demo_call.html): never real Jitsi, no JWT, no wake file
     fractal = created.fractal
@@ -426,13 +440,21 @@ class Facts:
     others_ideas: int = 0
     cards: int = 0
     extra: dict = field(default_factory=dict)
+    video: bool = False
 
     @property
     def number(self) -> int:
-        return STEP_NO.get(self.stage, STEP_NO["checkin"] if self.stage == "missed" else 1)
+        numbers = STEP_NO_VIDEO if self.video else STEP_NO
+        return numbers.get(self.stage, numbers["checkin"] if self.stage == "missed" else 1)
 
 
 async def _facts(db: AsyncSession, fractal: Fractal, member: FractalMember) -> Facts:
+    facts = await _stage_facts(db, fractal, member)
+    facts.video = (fractal.meta or {}).get("demo_version") == "video"
+    return facts
+
+
+async def _stage_facts(db: AsyncSession, fractal: Fractal, member: FractalMember) -> Facts:
     meta = fractal.meta or {}
     status = fractal.status
     if status == "closed":
@@ -454,6 +476,8 @@ async def _facts(db: AsyncSession, fractal: Fractal, member: FractalMember) -> F
             facts.stage = "final"
         elif rnd.status == "open":
             facts.stage = "write_idea" if not mine else "rate"
+            if facts.stage == "write_idea" and meta.get("demo_version") == "video" and not meta.get("demo_call_done"):
+                facts.stage = "call"           # the video version starts the first meeting with the call
         else:                                  # "vote" (a closed round moves the visitor on in the same step)
             facts.stage = "pick_reps"
         return facts
@@ -474,6 +498,8 @@ def _action_for(fractal: Fractal, facts: Facts) -> Optional[str]:
         return "open_opening"
     if stage == "opening":
         return "start"
+    if stage == "call":
+        return "end_call"
     if stage == "rate":
         arrivals = meta.get("demo_arrivals") or {}
         if not arrivals.get("started"):
@@ -570,6 +596,13 @@ async def _do_start(db, fractal, member, facts, now) -> List[str]:
     return []
 
 
+async def _do_end_call(db, fractal, member, facts, now) -> List[str]:
+    """The visitor leaves the (simulated) call: on to writing the idea."""
+    _set_meta(fractal, demo_call_done=_iso(now))
+    await db.commit()
+    return []
+
+
 async def _do_arrivals(db, fractal, member, facts, now) -> List[str]:
     _set_meta(fractal, demo_arrivals={"started": _iso(now)})
     await db.commit()
@@ -611,7 +644,7 @@ async def _do_collect(db, fractal, member, facts, now) -> List[str]:
 
 
 _HANDLERS = {
-    "fly": _do_fly, "open_opening": _do_open_opening, "start": _do_start, "arrivals": _do_arrivals,
+    "fly": _do_fly, "open_opening": _do_open_opening, "start": _do_start, "end_call": _do_end_call, "arrivals": _do_arrivals,
     "half_time": _do_half_time, "end_round": _do_end_round, "final_activity": _do_final_activity, "collect": _do_collect,
 }
 
@@ -739,6 +772,8 @@ _TEXT = {
     "waiting": ("You are checked in", "Everyone who is coming has checked in. Press the button to fast-forward to the start of the meeting."),
     "opening": ("The meeting starts", "Your guide says hello and explains how a Circle works. It takes less than a minute, and you can "
                                       "skip it. Then press the button to meet your Circle."),
+    "call": ("Your first meeting", "Your Circle has set one hour for this first meeting. Start with the call: join it, say hello "
+                                  "and meet the others. When you have said hello, leave the call and write your idea."),
     "write_idea": ("Your Circle", "You are in a small Circle with five other people. Open your Circle and write ONE idea "
                                   "for the lighthouse. One sentence is enough."),
     "rate": ("Read, rate, comment", "Your idea is in. Ideas from the others arrive now. Read them, give stars, and write "
@@ -753,7 +788,7 @@ _TEXT = {
                                          "way. Play the demo again to see the whole thing."),
 }
 _BUTTONS = {
-    "fly": "Skip ahead 2 weeks", "open_opening": "Fast-forward to the start", "start": "Go to my Circle",
+    "fly": "Skip ahead 2 weeks", "open_opening": "Fast-forward to the start", "start": "Go to my Circle", "end_call": "Leave the call",
     "half_time": "Jump to half time", "end_round": "End the round", "collect": "Skip to end",
 }
 _VIDEO_NOTE = ("This version has a video call for your Circle. In this demo the call is only shown, not real: the other "
@@ -771,7 +806,7 @@ def invite_state(fractal: Fractal) -> dict:
     """What the bar says on the invite page (before anybody signed up; no token yet)."""
     title, text = _TEXT["invite"]
     return {"ok": True, "demo": True, "version": (fractal.meta or {}).get("demo_version", "standard"),
-            "step": 1, "total": TOTAL_STEPS, "stage": "invite", "title": title, "text": text, "button": None, "auto": None,
+            "step": 1, "total": total_steps((fractal.meta or {}).get("demo_version")), "stage": "invite", "title": title, "text": text, "button": None, "auto": None,
             "signed_up": bool((fractal.meta or {}).get("demo_player"))}
 
 
@@ -787,7 +822,7 @@ async def director_state(db: AsyncSession, fractal: Fractal, member: FractalMemb
     title, text = _TEXT[facts.stage]
     user = await db.get(User, member.user_id)
     state = {
-        "ok": True, "demo": True, "version": version, "stage": facts.stage, "step": facts.number, "total": TOTAL_STEPS,
+        "ok": True, "demo": True, "version": version, "stage": facts.stage, "step": facts.number, "total": total_steps(version),
         "title": title, "text": text, "action": action,
         "auto": action if action in AUTO_ACTIONS else None,
         "button": {"label": _BUTTONS[action], "action": action} if action in _BUTTONS else None,
@@ -804,6 +839,9 @@ async def director_state(db: AsyncSession, fractal: Fractal, member: FractalMemb
     }
     if facts.stage in ("write_idea", "rate", "pick_reps", "final") and version == "video":
         state["video_note"] = _VIDEO_NOTE
+    if facts.stage == "call":
+        state["call_text"] = ("You are in the call. Say hello: the others are made up, and there is no sound or camera. "
+                              "When you are ready, press the button to leave and write your idea.")
     if facts.stage == "rate":
         have = facts.others_ideas
         if action is None or action in AUTO_ACTIONS:

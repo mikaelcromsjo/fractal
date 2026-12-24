@@ -21,6 +21,8 @@
   function locate() {
     var m = location.pathname.match(/^\/m\/([A-Za-z0-9_-]{1,40})\/me\/([A-Za-z0-9._~-]{12,64})\/?$/);
     if (m) return { page: "me", slug: m[1], token: m[2] };
+    m = location.pathname.match(/^\/demo\/([A-Za-z0-9_-]{1,40})\/call\/([A-Za-z0-9._~-]{12,64})\/?$/);
+    if (m) return { page: "call", slug: m[1], token: m[2] };      // the simulated call: a step of the video version
     m = location.pathname.match(/^\/m\/([A-Za-z0-9_-]{1,40})\/?$/);
     if (m) return { page: "invite", slug: m[1], token: null };
     if (/^\/app\/?$/.test(location.pathname)) {
@@ -123,7 +125,7 @@
       return;
     }
     if (!onPage(s.title)) top.appendChild(el("p", "dm-title", s.title));     // the page may already say it ("You are checked in")
-    top.appendChild(el("p", "dm-text", s.text));
+    top.appendChild(el("p", "dm-text", where.page === "call" && s.call_text ? s.call_text : s.text));
     if (s.reminders && s.reminders.length) {
       top.appendChild(el("p", "dm-small", "A real meeting would have sent you these. Nothing was sent:"));
       var ul = el("ul", "dm-summary");
@@ -144,6 +146,14 @@
     row.appendChild(got);
     top.appendChild(row);
   }
+
+  // the call page is full screen: tell its CSS how tall the two bars are, so the call sits between them
+  function fit() {
+    var root = document.documentElement.style;
+    root.setProperty("--dm-top-h", (top.parentNode ? top.offsetHeight : 0) + "px");
+    root.setProperty("--dm-bar-h", bar.offsetHeight + "px");
+  }
+  window.addEventListener("resize", fit);
 
   function link(label, href, cls, extra) {
     var x = el("a", cls, label);
@@ -169,7 +179,12 @@
     line.appendChild(el("span", "dm-step", "Step " + s.step + " of " + s.total));
     if (s.pending) line.appendChild(el("span", "dm-wait", "Waiting for the others…"));
     var row = el("div", "dm-row");
-    if (s.button && s.stage !== "opening") {          // the opening has its own "Go to my Circle" under the video
+    if (s.stage === "call" && where.page === "me" && s.call_path) {      // the step is "start with the call": the button goes there
+      var join = el("a", "dm-btn dm-primary", "Join the call");
+      join.id = "demo-join-call";
+      join.href = s.call_path;
+      row.appendChild(join);
+    } else if (s.button && s.stage !== "opening") {          // the opening has its own "Go to my Circle" under the video
       var b = el("button", "dm-btn dm-primary", s.button.label);
       b.type = "button";
       b.id = "demo-step-btn";
@@ -191,6 +206,7 @@
       if (!top.parentNode) document.body.insertBefore(top, document.body.firstChild);
       drawTop(s, links);
     }
+    fit();
     if (s.stage === "opening" && s.opening) drawOpening(s.opening);
     else removeOpening();
   }
@@ -475,6 +491,7 @@
   function showError(text) { var p = el("p", "dm-error", text); p.setAttribute("role", "alert"); bar.appendChild(p); }
 
   function after(state) {
+    if (where.page === "call" && state.stage !== "call" && state.me_path) { location.href = state.me_path; return; }
     draw(state);
     seen(state, true);
   }
@@ -562,6 +579,15 @@
   function start() {
     if (started) return;
     started = true;
+    if (where.page === "call") {
+      // the call's own red Leave button does what the footer's "Leave the call" does
+      document.addEventListener("click", function (ev) {
+        var leave = ev.target.closest && ev.target.closest("#demo-call-back");
+        if (!leave || !FMDemo.state || FMDemo.state.stage !== "call" || !FMDemo.state.button) return;
+        ev.preventDefault();
+        press(FMDemo.state);
+      });
+    }
     wireSignup();
     poll();
     setInterval(poll, 3000);

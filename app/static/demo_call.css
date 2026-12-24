@@ -56,3 +56,10 @@
 .dc-leave { background: #d93a3a; }
 .dc-leave:hover { background: #ee4a4a; }
 @media (prefers-reduced-motion: reduce) { .dc-hand { animation: none; } .dc-tile { transition: none; } }
+
+/* The director bars stay on the call (static/demo_director.js): the call sits between the top panel and the footer.
+   The script sets --dm-top-h and --dm-bar-h to their heights. */
+body.demo-on .dc { top: var(--dm-top-h, 0px); bottom: var(--dm-bar-h, 84px); }
+body.demo-on .dc-top { top: var(--dm-top-h, 0px); }
+body.demo-on .dc-bar { bottom: calc(var(--dm-bar-h, 84px) + 10px); }
+body.demo-on .dc-toast { bottom: calc(var(--dm-bar-h, 84px) + 74px); }
