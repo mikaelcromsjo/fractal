@@ -32,31 +32,47 @@
         }
 
         /* ===== Header ===== */
+        /* Phone first: row 1 = back link + title, row 2 = round pills, Expand all, Final proposal (the pills scroll sideways).
+           From 720px up it is one row, as before. */
         #tree-header {
             background: #fff;
-            padding: 12px 20px;
+            padding: 8px 12px 8px;
             border-bottom: 1px solid #ddd;
             display: flex;
-            align-items: center;
-            gap: 16px;
+            flex-direction: column;
+            gap: 6px;
             position: sticky;
             top: 0;
             z-index: 5;
         }
-        #tree-header h1 { font-size: 17px; margin: 0; flex: 1; min-width: 0; }
+        .th-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+        #tree-header h1 { font-size: 16px; margin: 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         #tree-header a { color: #0088cc; text-decoration: none; font-size: 14px; white-space: nowrap; }
-        #round-nav { display: flex; gap: 6px; flex-wrap: wrap; }
+        .th-back { flex: 0 0 auto; padding: 6px 4px; min-height: 20px; }
+        .th-tools { display: flex; align-items: center; gap: 6px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding-bottom: 2px; }
+        .th-tools::-webkit-scrollbar { display: none; }
+        .th-tools > * { flex: 0 0 auto; }
+        #round-nav { display: flex; gap: 6px; }
         #round-nav a, #expand-all {
-            font-size: 12px;
-            padding: 4px 10px;
+            font-size: 13px;
+            padding: 6px 12px;
             border-radius: 999px;
             border: 1px solid #d5dbe5;
             background: #fff;
             color: #555;
             cursor: pointer;
+            min-height: 32px;
+            box-sizing: border-box;
+            display: inline-flex;
+            align-items: center;
         }
         #round-nav a:hover, #expand-all:hover { background: #f0f4ff; }
         #tree-header a.doc-link { font-weight: 700; }
+        @media (min-width: 720px) {
+            #tree-header { flex-direction: row; align-items: center; gap: 16px; padding: 12px 20px; }
+            .th-top { flex: 1; }
+            .th-tools { overflow: visible; flex-wrap: wrap; padding: 0; }
+        }
         .doc-banner {
             display: block;
             margin: 0 0 14px;
@@ -73,7 +89,7 @@
 
         /* ===== Rounds as rows, final round on top ===== */
         main { padding: 16px 20px 40px; }
-        .round-row { margin-bottom: 28px; scroll-margin-top: 70px; }
+        .round-row { margin-bottom: 28px; scroll-margin-top: 100px; }
         .round-title {
             display: flex;
             align-items: baseline;
@@ -103,7 +119,7 @@
             flex-direction: column;
             gap: 8px;
             box-sizing: border-box;
-            scroll-margin-top: 70px;
+            scroll-margin-top: 100px;
         }
         .d-full .circle    { width: 380px; }
         .d-summary .circle { width: 320px; }
@@ -186,17 +202,21 @@
 <body>
 
 <div id="tree-header">
-    <h1>❄️ ${data.get('fractal_name') or 'Fractal'}</h1>
-    <nav id="round-nav">
-    % for idx in range(last_idx, -1, -1):
-        <a href="#round-${rounds[idx]['level']}">Round ${rounds[idx]['level'] + 1}</a>
-    % endfor
-    </nav>
-    <button id="expand-all" type="button">Expand all</button>
-    % if data.get('document_url'):
-    <a class="doc-link" href="${data['document_url']}">📄 Final proposal</a>
-    % endif
-    <a href="/app?fractal_id=${data.get('fractal_id')}">← Back to app</a>
+    <div class="th-top">
+        <a class="th-back" href="/app?fractal_id=${data.get('fractal_id')}" aria-label="Back to app">&larr; App</a>
+        <h1>❄️ ${data.get('fractal_name') or 'Fractal'}</h1>
+    </div>
+    <div class="th-tools">
+        <nav id="round-nav">
+        % for idx in range(last_idx, -1, -1):
+            <a href="#round-${rounds[idx]['level']}">Round ${rounds[idx]['level'] + 1}</a>
+        % endfor
+        </nav>
+        <button id="expand-all" type="button">Expand all</button>
+        % if data.get('document_url'):
+        <a class="doc-link" href="${data['document_url']}">📄 Final proposal</a>
+        % endif
+    </div>
 </div>
 
 <main>
