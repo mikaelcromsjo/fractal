@@ -601,16 +601,20 @@ p{
             border-bottom: 1px solid #ddd;
             flex-shrink: 0;
             display: flex;
+            flex-wrap: wrap;
             align-items: center;
-            gap: 12px;
+            gap: 2px 12px;
         }
+        /* row 1: the title on its own line; row 2: Round n, time left, and the buttons on the right */
         #status-panel p {
             margin: 0;
-            flex: 1;
+            flex: 1 0 100%;
             min-width: 0;
+            font-weight: 700; font-size: 15px; line-height: 1.3;
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
         }
-        #status .st-name { display: block; font-weight: 700; font-size: 15px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        #status .st-meta { display: block; font-size: 13px; color: #5b6b75; line-height: 1.3; text-transform: capitalize; }
+        #round-label { font-size: 13px; font-weight: 600; color: #3d5a68; white-space: nowrap; }
+        #round-label:empty { display: none; }
         #round-time { font-size: 13px; color: #3d5a68; white-space: nowrap; }
         #round-time:empty { display: none; }
         #status-actions {
@@ -762,6 +766,7 @@ p{
 
 <div id="status-panel">
     <p id="status">Authenticating...</p>
+    <span id="round-label"></span>
     <span id="round-time" aria-live="off"></span>
     <div id="status-actions">
         <button id="exit-fractal-btn" type="button">Exit fractal</button>
@@ -836,6 +841,7 @@ p{
 
 
     const statusEl = document.getElementById("status");
+    const roundLabelEl = document.getElementById("round-label");
 
     // ---- Guest identity for the standalone web app (no Telegram) ----
     function getOrCreateWebId() {
@@ -926,13 +932,11 @@ fetch(authUrl, {
 
 //        statusEl.innerText = "Name: " + data.username + " Fractal: " + currentFractalId + " Level:" + data.level + " Group:" + data.group_id + " Fractal Status: " + data.fractal_status + " User Status: " + data.user_status + " Round Status: " + data.round_status;
         if (fractalName) {
-            statusEl.textContent = "";
-            var stName = document.createElement("span"), stMeta = document.createElement("span");
-            stName.className = "st-name"; stName.textContent = fractalName;
-            stMeta.className = "st-meta"; stMeta.textContent = "Round " + (parseInt(data.level) + 1) + " \u00b7 " + data.fractal_status;
-            statusEl.appendChild(stName); statusEl.appendChild(stMeta);
+            statusEl.textContent = fractalName;
+            roundLabelEl.textContent = "Round " + (parseInt(data.level) + 1);
         } else if (isWebMode) {
             statusEl.innerText = "";
+            roundLabelEl.textContent = "";
         }
         console.log("Auth context:", data);
         exitFractalBtn.style.display = currentFractalId ? "inline-block" : "none";
