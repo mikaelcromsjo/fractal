@@ -133,18 +133,17 @@ def guide(state: GuideState, now: Optional[datetime] = None) -> dict:
     # ---- the LAST Circle: information only. Nobody writes ideas here; reading, rating and comments carry on
     # until time is up, then the most trusted people and the best ideas are collected (the meeting is over).
     if s.last_circle and s.level > 0:
-        intro = ("This is the last Circle. It holds the best ideas and the most trusted people from all the earlier "
-                 "Circles, and nobody writes new ideas here. Voting and comments go on until the most trusted people "
-                 "and the best ideas are collected.")
+        intro = ("This is the last Circle: the best ideas and the most trusted people from all the earlier ones. "
+                 "No new ideas are written here. Rate and comment until time is up, then the result is collected.")
         if s.round_status == "vote" and picks_left > 0:
             return _answer("final", f"{intro} Pick {picks_left} {'person' if picks_left == 1 else 'people'} you trust most.",
                            button={"label": "Pick now", "action": "reps"},
                            progress=_progress(s.rep_picks, s.rep_needed, "picked"), state=s, now=now, show_time=True)
         if left > 0:
-            return _answer("final", f"{intro} Read and rate what is left. {SKIP_NOTE}",
+            return _answer("final", f"{intro} Read and rate what is left. Skipping one is fine: it just gets no rating from you.",
                            button={"label": "Read and rate", "action": "rate"},
                            progress=_progress(s.rated, s.rate_total), state=s, now=now, show_time=True)
-        return _answer("final", f"{intro} You have rated everything so far: add a comment, or wait here for the result.",
+        return _answer("final", f"{intro} You have rated everything so far. Add a comment, or wait for the result.",
                        button={"label": "Check for new comments", "action": "reload"},
                        progress=_progress(s.rated, s.rate_total) if s.rate_total else None,
                        state=s, now=now, show_time=True)

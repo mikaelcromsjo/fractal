@@ -31,7 +31,7 @@ The script, as the visitor sees it (STAGES, "Step N of 10"):
    6 write_idea  the visitor writes ONE idea in the real Circle page
    7 rate        two ideas arrive from others (automatic step); rate and comment  [Jump to half time]
    8 pick_reps   proposals are locked (real halfway); pick 3 people  [End the round]  -> close, promotion
-   9 final       the new LAST Circle: information only  (automatic step: more activity)  [Collect the result]
+   9 final       the new LAST Circle: information only  (automatic step: more activity)  [Skip to end]
   10 done        what you just saw; "Make your own meeting", "Play again"
 
 Nothing here logs tokens or secrets.
@@ -747,14 +747,14 @@ _TEXT = {
                                "to speak for you (1st, 2nd and 3rd choice). Then press the button to end the round."),
     "final": ("The last Circle", "You were chosen to move on! This is the last Circle. It holds the best ideas and the "
                                  "most trusted people of all the Circles. You only read, rate and comment here, nobody "
-                                 "writes new ideas. Press the button to collect the result."),
+                                 "writes new ideas. Press the button to skip to the end."),
     "done": ("That is the whole meeting", "You just saw it from start to finish."),
     "missed": ("You are not in a Circle", "You did not check in, so you are not in a Circle. A real meeting works the same "
                                          "way. Play the demo again to see the whole thing."),
 }
 _BUTTONS = {
     "fly": "Skip ahead 2 weeks", "open_opening": "Fast-forward to the start", "start": "Go to my Circle",
-    "half_time": "Jump to half time", "end_round": "End the round", "collect": "Collect the result",
+    "half_time": "Jump to half time", "end_round": "End the round", "collect": "Skip to end",
 }
 _VIDEO_NOTE = ("This version has a video call for your Circle. In this demo the call is only shown, not real: the other "
                "people are made up.")

@@ -176,11 +176,12 @@
       b.disabled = busy;
       b.addEventListener("click", function () { press(s); });
       row.appendChild(b);
-    } else if (onCircle && links.length) {
-      // the Circle page has no top panel of ours, so the end-of-demo link ("Make your own meeting") is the footer's button
-      var next = links.shift();
-      next.className = "dm-btn dm-primary";
-      row.appendChild(next);
+    } else if (onCircle && s.stage === "done" && s.me_path) {
+      // the Circle page has no top panel of ours: "Completed" goes to the personal page, which has the summary and
+      // "Make your own meeting" / "Play again"
+      var fin = el("a", "dm-btn dm-primary", "Completed");
+      fin.href = s.me_path;
+      row.appendChild(fin);
     }
     line.appendChild(row);
     bar.appendChild(line);
@@ -485,6 +486,8 @@
     var stageChanged = lastStage !== null && s.stage !== lastStage;
     lastSig = sig; lastStage = s.stage;
     if (where.page === "me" && window.FM && FM.refreshLive && (stageChanged || forced)) FM.refreshLive();
+    // The meeting is over: reload the Circle page once so the voting controls are gone (it opens in its "closed" view).
+    if (where.page === "circle" && stageChanged && s.stage === "done") { location.reload(); return; }
     // New ideas or comments on the Circle page: never reload by itself; the page's "Update View" button flashes and the
     // visitor presses it when ready (the guide banner remembers whether it was folded).
     if (where.page === "circle" && changed && typeof window.onNewCardsWebhook === "function") window.onNewCardsWebhook();

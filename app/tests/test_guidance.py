@@ -93,8 +93,8 @@ def test_last_circle_says_information_only_and_never_offers_writing():
                   S(level=1, last_circle=True, round_status="vote", rate_total=6)):
         answer = guide(state, NOW)
         assert answer["step"] == "final"
-        assert "last Circle" in answer["text"] and "nobody writes new ideas" in answer["text"]
-        assert "Voting and comments go on until the most trusted people and the best ideas are collected" in answer["text"]
+        assert "last Circle" in answer["text"] and "No new ideas are written here" in answer["text"]
+        assert "Rate and comment until time is up, then the result is collected" in answer["text"]
         assert (answer["button"] or {}).get("action") != "write"
 
 
